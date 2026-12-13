@@ -4305,7 +4305,7 @@ Game.boot = async function () {
     Game.last = performance.now(); requestAnimationFrame(Game.tick);
     if (MX.Net) MX.Net.init();
   } catch (e) {
-    console.error(e); if (g.__errors) g.__errors.push('BOOT ' + String(e && e.stack || e)); const t = $('loadtxt'); if (t) t.textContent = 'Boot failed: ' + (e && e.message || e);
+    console.error(e); if (g.__errors) g.__errors.push('BOOT ' + String(e && e.stack || e)); const t = $('loadtxt'); if (t) t.textContent = 'Boot failed: ' + (e && e.message || e); if (/^(shader|link):/.test(e && e.message)) { let tried = 0; try { tried = +sessionStorage.getItem('mxRetry') || 0; sessionStorage.setItem('mxRetry', tried + 1); } catch (_) { tried = 9; } if (t) t.textContent = tried < 2 ? 'Graphics did not start, retrying…' : 'Graphics did not start. Close the app fully, reopen it, then tap here'; if (tried < 2) setTimeout(() => location.reload(), 1500); else if (t) t.onclick = () => location.reload(); }
   }
 };
 Game.applyTheme = function () { const t = Pg.cfg('theme'); const r = document.documentElement; if (t === 'dark' || t === 'light') r.setAttribute('data-theme', t); else r.removeAttribute('data-theme'); };
@@ -6828,4 +6828,53 @@ const go = () => { if (g.MX && g.MX.Game && !g.MX.booted) { g.MX.booted = true; 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else setTimeout(go, 0);
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
-<noscript>Mechanix needs JavaScript and WebGL2.</noscript></body></html>
+<noscript>Mechanix needs JavaScript and WebGL2.</noscript><script>
+/* stunt pack: nitro, jump, flip, air-time tricks, landing dust, speed lines, screen looks */
+(() => {
+  const MX = window.MX; if (!MX) return;
+  const el = (tag, css, html) => { const e = document.createElement(tag); e.style.cssText = css; if (html) e.innerHTML = html; document.body.appendChild(e); return e; };
+  const lines = el('canvas', 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:4'), cx = lines.getContext('2d');
+  el('div', 'position:fixed;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,20,.34))');
+  const pop = el('div', 'position:fixed;left:0;right:0;top:24%;text-align:center;pointer-events:none;z-index:31;font:italic 800 30px system-ui,sans-serif;color:#ffe45c;text-shadow:0 3px 0 #000;opacity:0;transition:opacity .25s');
+  document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.lvl{display:none!important}' }));
+  const bar = el('div', 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 62px);z-index:30;display:none;gap:8px');
+  let boost = false, fuel = 1, popT = 0;
+  const say = t => { pop.textContent = t; pop.style.opacity = 1; popT = 1.8; };
+  const veh = () => MX.Game.state === 'drive' && MX.Game.me && !MX.Game.me.dead && !MX.Game.foot && !MX.UI.anyOpen() ? MX.Game.me.veh : null;
+  const rot = (q, a) => { const [x, y, z, w] = q, t = [2 * (y * a[2] - z * a[1]), 2 * (z * a[0] - x * a[2]), 2 * (x * a[1] - y * a[0])]; return [a[0] + w * t[0] + y * t[2] - z * t[1], a[1] + w * t[1] + z * t[0] - x * t[2], a[2] + w * t[2] + x * t[1] - y * t[0]]; };
+  const puff = (p, n, col, sp, up) => { if (!MX.FX) return; for (let i = 0; i < n; i++) MX.FX.chip([p[0] + Math.random() - .5, p[1], p[2] + Math.random() - .5], [(Math.random() - .5) * sp, Math.random() * up, (Math.random() - .5) * sp], .1 + Math.random() * .14, col, .5 + Math.random() * .4, 0); };
+  const jump = () => { const v = veh(); if (v && v.stats.ground > 0) { v.v[1] += 7; puff(v.x, 18, [.8, .75, .65], 7, 2); } };
+  const flip = () => { const v = veh(); if (!v) return; const f = rot(v.q, [0, 0, 1]), h = Math.atan2(f[0], f[2]) / 2; v.q = [0, Math.sin(h), 0, Math.cos(h)]; v.x[1] += 1.5; v.w = [0, 0, 0]; v.v = [v.v[0] * .3, 0, v.v[2] * .3]; say('BACK ON YOUR FEET'); };
+  const LOOKS = [['Normal', ''], ['Vivid', 'saturate(1.45) contrast(1.08)'], ['Sunset', 'sepia(.35) saturate(1.5) hue-rotate(-12deg)'], ['Noir', 'grayscale(1) contrast(1.25)'], ['Neon', 'saturate(2) hue-rotate(35deg)']]; let look = 0;
+  const btn = (text, name) => { const b = document.createElement('button'); b.textContent = text; b.setAttribute('aria-label', name); b.style.cssText = 'min-width:54px;height:42px;border-radius:12px;border:2px solid rgba(255,255,255,.7);background:rgba(20,30,60,.75);color:#fff;font:700 13px system-ui,sans-serif;touch-action:none;user-select:none'; b.addEventListener('contextmenu', e => e.preventDefault()); bar.appendChild(b); return b; };
+  const nb = btn('🔥 100', 'Nitro');
+  nb.addEventListener('pointerdown', e => { e.preventDefault(); boost = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, () => { boost = false; });
+  btn('⤴ Jump', 'Jump').addEventListener('click', jump);
+  btn('↺ Flip', 'Flip upright').addEventListener('click', flip);
+  btn('🎨', 'Screen look').addEventListener('click', () => { look = (look + 1) % LOOKS.length; const c = document.getElementById('gl'); if (c) c.style.filter = LOOKS[look][1]; say(LOOKS[look][0]); });
+  window.addEventListener('keydown', e => { if (e.repeat || /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.code === 'KeyN') boost = true; if (e.code === 'KeyJ') jump(); if (e.code === 'KeyU') flip(); });
+  window.addEventListener('keyup', e => { if (e.code === 'KeyN') boost = false; });
+  let last = performance.now(), air = 0, turn = 0, streak = [];
+  const tick = now => {
+    requestAnimationFrame(tick); const dt = Math.min(.1, (now - last) / 1000); last = now;
+    if ((popT -= dt) <= 0) pop.style.opacity = 0;
+    const v = veh(); bar.style.display = v ? 'flex' : 'none';
+    if (lines.width !== innerWidth || lines.height !== innerHeight) { lines.width = innerWidth; lines.height = innerHeight; }
+    cx.clearRect(0, 0, lines.width, lines.height);
+    if (!v) { air = turn = 0; boost = false; return; }
+    const on = boost && fuel > .02;
+    if (on) { fuel = Math.max(0, fuel - dt / 4); const f = rot(v.q, [0, 0, 1]); for (let i = 0; i < 3; i++) v.v[i] += f[i] * 14 * dt; if (MX.FX) for (let i = 0; i < 4; i++) MX.FX.chip([v.x[0] - f[0] * 2.4, v.x[1], v.x[2] - f[2] * 2.4], [v.v[0] - f[0] * 14 + Math.random() * 2 - 1, v.v[1] + Math.random() * 2, v.v[2] - f[2] * 14 + Math.random() * 2 - 1], .12 + Math.random() * .12, Math.random() < .5 ? [1, .55, .05] : [1, .85, .2], .25, 1); }
+    else if (!boost) fuel = Math.min(1, fuel + dt / 8);
+    nb.textContent = '🔥 ' + Math.round(fuel * 100);
+    if (v.stats.ground > 0) {
+      if (air > .8) { const flips = Math.floor(turn / 5.5); say((flips ? flips + '× FLIP! ' : 'AIR TIME ') + air.toFixed(1) + 's'); puff(v.x, 24, [.75, .68, .55], 9, 3); MX.Game.cam.shake = Math.max(MX.Game.cam.shake || 0, .25); fuel = Math.min(1, fuel + air * .1 + flips * .25); }
+      air = turn = 0;
+    } else { air += dt; turn += Math.hypot(...v.w) * dt; }
+    const k = Math.min(1, Math.max(0, (Math.hypot(...v.v) - 18) / 30) + (on ? .5 : 0));
+    if (k > 0) { const mx = lines.width / 2, my = lines.height / 2, R = Math.hypot(mx, my); cx.strokeStyle = 'rgba(255,255,255,' + (.45 * k) + ')'; cx.lineWidth = 2; cx.beginPath(); for (let i = 0; i < 40 * k; i++) { const a = Math.random() * 7, r = R * (.55 + Math.random() * .3), l = 30 + 90 * k; cx.moveTo(mx + Math.cos(a) * r, my + Math.sin(a) * r); cx.lineTo(mx + Math.cos(a) * (r + l), my + Math.sin(a) * (r + l)); } cx.stroke(); }
+  };
+  requestAnimationFrame(tick);
+})();
+</script>
+</body></html>
