@@ -3929,7 +3929,7 @@ B.enter = function (craft, opt) {
   G.paused = false; if (G.state === 'drive') MX.Missions.cancel(true);
   B.freeGpu(); B.craft = C.clone(craft || C.blank('My Machine')); B.craft.parts = B.craft.parts || []; B.from = opt.from || 'title'; B.id = opt.id || null;
   const pad = G.W.spawns.pad; B.org = [pad.pos[0] + 6, pad.pos[1] + 5.2, pad.pos[2] + 4]; B.floorHit = null;
-  B.tool = 'place'; B.selPart = -1; B.hover = null; B.pin = null; B.hist = []; B.hi = -1; B.r = 0; B.f = 0; B.cdOpen = null;
+  B.tool = 'select'; B.selPart = -1; B.hover = null; B.pin = null; B.hist = []; B.hi = -1; B.r = 0; B.f = 0; B.cdOpen = null;
   if (!B.craft.parts.length) { B.craft.colors = Object.assign({}, B.craft.colors, { p: MX.Foot.mainColor() }); } if (!B.craft.parts.length && Pg.S.look) { B.craft.colors = { p: MX.Foot.mainColor(), s: Pg.S.look.colors.s, a: Pg.S.look.colors.a }; B.craft.pattern = Pg.S.look.pattern; B.craft.skin = Pg.S.look.skin; }
   B.rebuild(); B.guessMirror(); B.frame(true); B.pushHist(true);
   if (!B.sel) B.sel = 'blk_2x2'; if (!MX.PART_BY_ID[B.sel]) B.sel = MX.PARTS[0].id;
@@ -4016,7 +4016,7 @@ function rayMesh(o, d) {
   return { n, cell, norm, pt };
 }
 B.pickRay = function (sx, sy) {
-  const R = Game().R, ray = R.ray(sx, sy), o = V.sub(ray.o, B.org), d = ray.d, exact = rayMesh(o, d); if (exact) return exact;
+  const G = Game(), R = G.R, ray = R.ray(sx * (R.w / G.vw || 1), sy * (R.h / G.vh || 1)), o = V.sub(ray.o, B.org), d = ray.d, exact = rayMesh(o, d); if (exact) return exact;
   const hit = rayCells(o, d);   // near miss: fall back to the grid so thin parts stay easy to tap
   if (hit) { const pt = (() => { const c = hit.cell, nn = hit.norm; let ax = nn[0] ? 0 : nn[1] ? 1 : 2; const plane = (c[ax] + (nn[ax] > 0 ? 1 : 0)) * U, t = (plane - o[ax]) / d[ax]; return [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]; })(); hit.pt = pt; return hit; }
   if (!B.craft.parts.length && Math.abs(d[1]) > 1e-4) { const t = (0 - o[1]) / d[1]; if (t > 0 && t < 200) { const pt = [o[0] + d[0] * t, 0, o[2] + d[2] * t]; return { n: -1, cell: [Math.floor(pt[0] / U), -1, Math.floor(pt[2] / U)], norm: [0, 1, 0], pt, floor: true }; } }
@@ -4102,7 +4102,7 @@ B.setTool = function (t) { B.tool = t; B.pin = null; if (t !== 'select') B.selPa
 /* ---------------- drag, drop, nudge ---------------- */
 B.setPin = function (ev) { B.pin = ev; if (MX.BuilderUI) MX.BuilderUI.pinChanged(); };
 B.dragTo = function (x, y) { const h = B.pickRay(x, y); B.setPin(h ? B.eval(h) : null); };
-B.drop = function (x, y) { const h = B.pickRay(x, y), ev = h ? B.eval(h) : null; B.setPin(null); if (ev) B.place(ev); };
+B.drop = function (x, y) { const h = B.pickRay(x, y), ev = h ? B.eval(h) : null; B.setPin(null); if (ev) B.place(ev); else MX.UI.toast('Let go on top of a block to attach it', 'bad', 1800); };
 B.move = function (sx, sy) {
   const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), alongX = Math.abs(c) >= Math.abs(s);
   const d = [alongX ? sx * Math.sign(c) : 0, sy, alongX ? 0 : -sx * Math.sign(s)];
@@ -4131,7 +4131,7 @@ B.turn = function (axis) {
 B.showPad = function (on) {
   let el = document.getElementById('nudgePad'); if (el) el.remove(); if (!on) return;
   el = document.createElement('div'); el.id = 'nudgePad';
-  el.style.cssText = 'position:fixed;right:calc(env(safe-area-inset-right,0px) + 10px);top:42%;z-index:30;display:grid;grid-template-columns:repeat(3,46px);grid-auto-rows:46px;gap:4px;touch-action:manipulation';
+  el.style.cssText = 'position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);z-index:30;display:grid;grid-template-columns:repeat(3,46px);grid-auto-rows:46px;gap:4px;touch-action:manipulation';
   for (const [t, x, y, col, row, name] of [['⬆', 0, 1, 2, 1, 'up'], ['⬅', -1, 0, 1, 2, 'left'], ['⬇', 0, -1, 2, 2, 'down'], ['➡', 1, 0, 3, 2, 'right']]) {
     const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', 'Move ' + name);
     b.style.cssText = 'grid-column:' + col + ';grid-row:' + row + ';border:1px solid #8cf;border-radius:10px;background:rgba(20,60,110,.82);color:#fff;font-size:20px';
@@ -4142,14 +4142,43 @@ B.showPad = function (on) {
     b.style.cssText = 'grid-column:' + col + ';grid-row:1;border:1px solid #fc6;border-radius:10px;background:rgba(90,60,10,.85);color:#fff;font-size:22px';
     b.addEventListener('click', () => B.turn(axis)); el.appendChild(b);
   }
-  document.body.appendChild(el);
+  document.body.appendChild(el); B.placePad();
 };
-/* drag a part out of the parts list and let go over the machine */
+B.placePad = function () {   // sit beside the info panel, never on top of it
+  const el = document.getElementById('nudgePad'); if (!el) return; const sd = document.getElementById('side'), r = sd && sd.getBoundingClientRect();
+  el.style.right = (r && r.width ? Math.max(10, window.innerWidth - r.left + 8) : 10) + 'px';
+};
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => B.placePad && B.placePad());
+/* hold a part in the list, drag it onto the build, let go */
 if (typeof document !== 'undefined') {
-  let tile = null; const cv = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.tagName === 'CANVAS'; };
-  document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('[data-b="part"]'); tile = null; if (!t || MX.Game.state !== 'build') return; let l = t.parentElement; while (l && l.scrollWidth <= l.clientWidth && l.scrollHeight <= l.clientHeight) l = l.parentElement; t.style.touchAction = l && l.scrollWidth > l.clientWidth ? 'pan-x' : 'pan-y'; tile = { el: t, id: e.pointerId, on: false }; }, true);
-  document.addEventListener('pointermove', e => { if (!tile || e.pointerId !== tile.id) return; if (cv(e)) { if (!tile.on) { tile.on = true; MX.BuilderUI.pick(tile.el.dataset.v); } B.dragTo(e.clientX, e.clientY); } else if (tile.on) B.setPin(null); }, true);
-  const end = e => { if (!tile || e.pointerId !== tile.id) return; if (tile.on) { if (e.type === 'pointerup' && cv(e)) B.drop(e.clientX, e.clientY); else B.setPin(null); } tile = null; };
+  let tile = null;
+  const css = document.createElement('style'); css.textContent = '#bld .pt{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#bld .pt img{pointer-events:none}#bld .pt.held{outline:3px solid #6cf}'; document.head.appendChild(css);
+  const over = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return !!t && t.tagName === 'CANVAS'; };
+  const stop = () => { if (tile) { clearTimeout(tile.timer); tile.el.classList.remove('held'); } tile = null; B.dragging = false; };
+  document.addEventListener('pointerdown', e => {
+    const t = e.target.closest && e.target.closest('[data-b="part"]'); stop(); if (!t || MX.Game.state !== 'build' || e.button !== 0) return;
+    const o = tile = { el: t, id: e.pointerId, x: e.clientX, y: e.clientY, on: false, held: false }; B.dragging = true;
+    o.timer = setTimeout(() => { o.held = true; t.classList.add('held'); }, 180);
+  }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('#bld .pt')) e.preventDefault(); });
+  document.addEventListener('touchmove', e => { if (tile && (tile.held || tile.on) && e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('pointermove', e => {
+    if (!tile || e.pointerId !== tile.id) return; const UI = MX.BuilderUI, dx = e.clientX - tile.x, dy = e.clientY - tile.y;
+    if (!tile.on) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (e.pointerType === 'touch' && !tile.held && Math.abs(dy) > Math.abs(dx)) return stop();   // that was a scroll
+      const d = MX.PART_BY_ID[tile.el.dataset.v]; if (!Pg.partOpen(d)) { MX.UI.toast(d.n + ' unlocks at level ' + d.lvl, 'bad', 1800); return stop(); }
+      tile.on = true; tile.pal = UI.pal; B.sel = d.id; B.tool = 'place'; B.r = d.defRot | 0; B.f = 0; B.pin = null;
+      if (UI.narrow) { UI.pal = false; UI.layout(); }
+    }
+    if (over(e)) B.dragTo(e.clientX, e.clientY); else B.setPin(null);
+  }, true);
+  const end = e => {
+    if (!tile || e.pointerId !== tile.id) return; const o = tile; stop(); if (!o.on) return;
+    const UI = MX.BuilderUI, n = B.craft.parts.length; if (e.type === 'pointerup' && over(e)) B.drop(e.clientX, e.clientY);
+    B.pin = null; B.tool = 'select'; B.selPart = B.craft.parts.length > n ? n : -1;   // never stay stuck on the part
+    UI.pal = o.pal; UI.layout(); UI.list(); UI.info(); UI.refreshTop(); UI.selChanged(); UI.pinChanged();
+  };
   document.addEventListener('pointerup', end, true); document.addEventListener('pointercancel', end, true);
 }
 
@@ -4159,6 +4188,10 @@ B.ghostGpu = function (pl) {
   const cr = { v: 1, name: 'g', parts: [{ t: pl.t, x: 0, y: 0, z: 0, r: pl.r, f: pl.f, c: 0 }], colors: B.craft.colors, pattern: 'solid', skin: B.craft.skin };
   try { const m = C.compile(cr); gp = new MX.CraftGpu(Game().R, m, cr); } catch (e) { gp = null; } if (B.ghosts.size > 48) { for (const [k, v] of B.ghosts) { if (v) v.free(); B.ghosts.delete(k); if (B.ghosts.size < 36) break; } }
   B.ghosts.set(key, gp); return gp;
+};
+B.drawLoose = function (R, pl) {
+  const gp = pl && B.ghostGpu(pl); if (!gp) return; m4.identity(_M); _M[12] = B.org[0] + pl.x * U; _M[13] = B.org[1] + pl.y * U; _M[14] = B.org[2] + pl.z * U;
+  R.setTint(1, 0.6, 0.1, 0.3, 1); gp.draw(_M, null); R.setTint(0, 0, 0, 0, 1);
 };
 B.drawGhost = function (R, pl, ok) {
   const gp = B.ghostGpu(pl); if (!gp) return; const gl = R.gl; m4.identity(_M); _M[12] = B.org[0] + pl.x * U; _M[13] = B.org[1] + pl.y * U; _M[14] = B.org[2] + pl.z * U;
@@ -4203,7 +4236,7 @@ B.update = function (dt) {
   if (p.type !== 'touch' && p.over && !(down && down.drag) && !MX.UI.anyOpen()) { const hit = B.pickRay(p.x, p.y); B.hover = hit; if (hit && B.tool === 'place') B.ghost = B.eval(hit); }
   if (B.pin) B.ghost = B.pin;
   const ents = B.gpu ? [{ gpu: B.gpu, M: (() => { const M = m4.create(); M[12] = B.org[0]; M[13] = B.org[1]; M[14] = B.org[2]; return M; })(), veh: null }] : [];
-  return { cam: { pos, tgt: tgtW, fov, near: 0.1, far: 6000 }, ents, shadowAt: tgtW, shadowR: 40, drawLit() { if (B.ghost && B.ghost.pl && B.tool === 'place') { B.drawGhost(R, B.ghost.pl, B.ghost.ok); if (B.mirror && B.craft.parts.length) { const m = C.mirror(B.ghost.pl, B.mx); if (m && (m.x !== B.ghost.pl.x || m.r !== B.ghost.pl.r)) B.drawGhost(R, m, B.ghost.ok); } } }, overlay: B.overlay };
+  return { cam: { pos, tgt: tgtW, fov, near: 0.1, far: 6000 }, ents, shadowAt: tgtW, shadowR: 40, drawLit() { for (const i of (B.model && B.model.stray) || []) B.drawLoose(R, B.craft.parts[i]); if (B.ghost && B.ghost.pl && B.tool === 'place') { B.drawGhost(R, B.ghost.pl, B.ghost.ok); if (B.mirror && B.craft.parts.length) { const m = C.mirror(B.ghost.pl, B.mx); if (m && (m.x !== B.ghost.pl.x || m.r !== B.ghost.pl.r)) B.drawGhost(R, m, B.ghost.ok); } } }, overlay: B.overlay };
 };
 const UIfocus = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'); };
 B.cleanName = n => MX.cleanName(n, 24);
@@ -6046,7 +6079,7 @@ BU.bind = function (root) {
       case 'test': B.exit('test'); break; case 'menu': BU.menu(); break; case 'save': BU.save(); break;
       case 'pal': BU.pal = !BU.pal; if (BU.pal && BU.narrow) BU.side = false; BU.layout(); BU.refreshTop(); break; case 'side': BU.side = !BU.side; if (BU.side && BU.narrow) BU.pal = false; BU.layout(); BU.refreshTop(); break;
       case 'cat': BU.cat = v; BU.q = ''; BU.list(); BU.cats(); break;
-      case 'part': BU.pick(v); break; case 'slot': B.paintSlot = +v; if (B.tool !== 'paint' && B.tool !== 'select') { /* just choose slot */ } if (B.selPart >= 0 && B.tool === 'select') { B.craft.parts[B.selPart].c = +v; B.commit(); } BU.side_(); break;
+      case 'part': MX.UI.toast('Hold and drag it onto your build', '', 1400); break; case 'slot': B.paintSlot = +v; if (B.tool !== 'paint' && B.tool !== 'select') { /* just choose slot */ } if (B.selPart >= 0 && B.tool === 'select') { B.craft.parts[B.selPart].c = +v; B.commit(); } BU.side_(); break;
       case 'psel': B.rotateSel(v); break; case 'pflip': B.flipSel(); break; case 'pdel': B.removeAt(B.selPart); break; case 'pcopy': B.dupSel(); break;
       case 'ok': B.confirmPin(); break; case 'no': B.pin = null; BU.pinChanged(); break;
     }
@@ -6081,7 +6114,7 @@ BU.refreshTop = function () {
     btn('save', null, I.save, nar ? '' : 'Save') + btn('test', null, I.play, 'Test drive', { pri: true, kbd: '↵' });
   BU.layout(); BU.bottom();
 };
-BU.layout = function () { const p = $('pal'), s = $('side'); if (p) p.classList.toggle('hide', !BU.pal); if (s) s.classList.toggle('hide', !BU.side); };
+BU.layout = function () { const p = $('pal'), s = $('side'); if (p) p.classList.toggle('hide', !BU.pal); if (s) s.classList.toggle('hide', !BU.side); if (B.placePad) B.placePad(); };
 BU.bottom = function () {
   const el = $('bb'); if (!el) return; const st = B.stats || C.stats(B.craft), cap = Pg.cap(), def = MX.PART_BY_ID[B.sel];
   const hint = B.tool === 'place' ? (In.isTouchDevice() ? 'Tap to aim · tap again or ✓ to place' : 'Click to place · drag to orbit · right-drag to pan · scroll to zoom') : B.tool === 'select' ? 'Click a part to edit it' : B.tool === 'paint' ? 'Click parts to paint them' : 'Click parts to delete them';
@@ -6102,7 +6135,7 @@ BU.pal_ = function () {
   BU.cats(); BU.list(); BU.info();
 };
 BU.list = function () {
-  const el = $('plst'); if (!el) return; let ps = BU.q ? MX.PARTS.filter(p => (p.n + ' ' + p.id + ' ' + (p.tags || []).join(' ') + ' ' + p.desc).toLowerCase().indexOf(BU.q) >= 0) : MX.PARTS.filter(p => p.cat === BU.cat);
+  const el = $('plst'); if (!el || B.dragging) return; let ps = BU.q ? MX.PARTS.filter(p => (p.n + ' ' + p.id + ' ' + (p.tags || []).join(' ') + ' ' + p.desc).toLowerCase().indexOf(BU.q) >= 0) : MX.PARTS.filter(p => p.cat === BU.cat);
   ps = ps.slice().sort((a, b) => (a.lvl | 0) - (b.lvl | 0)); const open = Pg.partOpen;
   el.innerHTML = ps.length ? ps.map(p => { const th = BU.thumbs.get(p.id); if (!th && BU.queue.indexOf(p.id) < 0) BU.queue.push(p.id); const lock = !open(p);
     return '<div class="pt' + (lock ? ' lock' : '') + (B.sel === p.id ? ' on' : '') + '" data-b="part" data-v="' + p.id + '" title="' + esc(p.n + ' — ' + p.desc) + '"><div class="im">' + (th ? '<img src="' + th + '" alt="">' : '…') + '</div><div class="n">' + esc(p.n) + '</div>' + (lock ? '<span class="lv">LV ' + p.lvl + '</span>' : '') + '</div>'; }).join('') : '<div class="empty" style="grid-column:1/-1">No parts match.</div>';
