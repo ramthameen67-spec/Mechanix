@@ -87,7 +87,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font:600 11px var(--fd);lette
 #bld .bt::-webkit-scrollbar{display:none}
 #bld .bt .btn{min-height:36px;padding:6px 10px;flex:none}
 #bld .pal{position:absolute;left:max(16px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 66px);bottom:calc(env(safe-area-inset-bottom,0px) + 58px);width:min(340px,44vw);display:flex;flex-direction:column;overflow:hidden}
-#bld .pal .cats{display:flex;gap:4px;padding:8px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}#bld .pal .cats::-webkit-scrollbar{display:none}
+#bld .pal .cats{display:flex;flex-wrap:wrap;gap:4px;padding:8px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}#bld .pal .cats::-webkit-scrollbar{display:none}
 #bld .pal .cats button{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--mut);cursor:pointer;display:flex;align-items:center;justify-content:center}#bld .pal .cats button.on{background:var(--acc);color:var(--ink);border-color:var(--acc)}
 #bld .pal .lst{flex:1;overflow:auto;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;align-content:start;touch-action:pan-y}
 .pt{position:relative;display:flex;flex-direction:column;gap:3px;padding:5px;border-radius:10px;background:var(--card);border:1px solid var(--line);cursor:pointer;min-width:0}.pt:hover{border-color:var(--acc)}.pt.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,transparent)}.pt.lock{opacity:.4}
@@ -2395,7 +2395,9 @@ VP.assistTorque = function (dt, T, Rb) {
   else if (M.aircraft && M.wings.length && sp > 5) {       // flight assist: hold a safe angle of attack, self-level banks, damp rates
     const k = Math.min(1, (sp - 5) / 10) * lv, vc = mtv(Rb, this.v), alpha = Math.atan2(-vc[1], Math.max(1, vc[2]));
     const freeP = 1 - Math.min(1, Math.abs(this.sg.pit) * 1.5), freeR = 1 - Math.min(1, Math.abs(this.sg.rol) * 1.5);
-    tq[0] -= clamp((0.08 - alpha) * 5, -2.5, 2.5) * freeP * k;
+    if (this.stats.ground > 0) this.pt = 0;
+    else { const rt = mv(Rb, [1, 0, 0]), vy = this.v[1]; this.pt = freeP > 0.9 ? clamp((this.pt || 0) - vy * 0.012 * dt, -0.12, 0.12) : 0;
+      const want = clamp(0.04 + this.pt - vy * 0.03, -0.14, 0.15), u = (clamp((want - alpha) * 9, -4, 4) - dot(wv, rt) * 2) * freeP * k; tq[0] -= rt[0] * u; tq[1] -= rt[1] * u; tq[2] -= rt[2] * u; }
     const bank = dot(cross(upW, [0, 1, 0]), fwd), wf = dot(wv, fwd), r = bank * 1.8 * freeR * k - wf * 0.9 * k; tq[0] += fwd[0] * r; tq[1] += fwd[1] * r; tq[2] += fwd[2] * r;
     const a = mul(wv, -0.45 * k); tq[0] += a[0]; tq[1] += a[1]; tq[2] += a[2];
   }
@@ -3212,7 +3214,7 @@ P.XPTO = L => L <= 0 ? 0 : 30 * L * L + 70 * L;                  // total xp nee
 P.RANKS = ['Scrap Rookie', 'Bolt Tightener', 'Garage Kid', 'Tinkerer', 'Wrencher', 'Mechanic', 'Gearhead', 'Rig Builder', 'Road Warrior', 'Stunt Pilot', 'Engineer', 'Fabricator', 'Master Builder', 'Ace', 'Prodigy', 'Visionary', 'Mech Lord', 'Star Tinkerer', 'Grand Mechanic', 'Mythic', 'Mechanix Legend'];
 P.CAPS = [80, 160, 280, 420, 560, 700]; P.CAP_COST = [0, 20, 45, 80, 120, 170];
 P.DEFAULTS = {
-  quality: 'auto', scale: 1, volume: 0.8, music: 0.5, fov: 62, shake: 1, invertY: false, tod: 10.5, cycle: true, hints: false, units: 'kmh', hudScale: 1, uiSize: 'small', mouseLook: 'lock', padSens: 1, vibe: true, voice: 1, touch: 'auto', names: true, theme: 'auto', world: 'auto', assist: 1, sens: 1, trails: true, shadows: true, sfx: 1, engine: 0.9, env: 0.8, uisnd: true, mute: false, fps: 0, vibe: true, padSens: 1, lang: 'en', region: 'global', autoTr: true, maxPl: 8, privacy: 'friends', weather: true, mode: 'sandbox'
+  quality: 'auto', scale: 1, volume: 0.8, music: 0, fov: 62, shake: 1, invertY: false, tod: 10.5, cycle: true, hints: false, units: 'kmh', hudScale: 1, uiSize: 'small', mouseLook: 'lock', padSens: 1, vibe: true, voice: 1, touch: 'auto', names: true, theme: 'auto', world: 'auto', assist: 1, sens: 1, trails: true, shadows: true, sfx: 1, engine: 0.9, env: 0.8, uisnd: true, mute: false, fps: 0, vibe: true, padSens: 1, lang: 'en', region: 'global', autoTr: true, maxPl: 8, privacy: 'friends', weather: true, mode: 'sandbox'
 };
 const DEF = () => ({
   v: 1, name: 'Pilot' + (100 + Math.floor(Math.random() * 900)), sandbox: false, xp: 0, gears: 0, capLvl: 0, zones: {}, medals: {}, picks: {}, chDone: {}, stats: {}, garage: [], seen: {}, playSec: 0, t0: Date.now(), best: {},
@@ -3242,21 +3244,22 @@ P.set = (k, v) => { P.S.settings[k] = v; P.save(); ev.emit('setting', k, v); };
 
 /* ---------- level / xp ---------- */
 P.level = xp => { let L = 0; while (L < P.MAXLV && xp >= P.XPTO(L + 1)) L++; return L; };
-P.lv = () => P.level(P.S.xp);
+P.lv = () => P.MAXLV;
 P.rank = L => P.RANKS[clamp(L == null ? P.lv() : L, 0, P.MAXLV)];
 P.frac = () => { const L = P.lv(); if (L >= P.MAXLV) return 1; const a = P.XPTO(L), b = P.XPTO(L + 1); return clamp((P.S.xp - a) / (b - a), 0, 1); };
-P.partOpen = d => !!d && (P.S.sandbox || (d.lvl | 0) <= P.lv());
-P.prefabOpen = p => !!p && (P.S.sandbox || (p.lvl | 0) <= P.lv());
+P.partOpen = d => !!d;
+P.prefabOpen = q => !!q;
 P.newParts = (a, b) => MX.PARTS.filter(d => (d.lvl | 0) > a && (d.lvl | 0) <= b);
 P.addXP = function (n, why, silent) {
+  return;
   n = Math.round(n); if (!(n > 0)) return; const before = P.lv(); P.S.xp += n; const after = P.lv();
   if (!silent) ev.emit('xp', n, why);
   if (after > before) { const np = P.newParts(before, after), pf = (MX.Prefabs || []).filter(p => p.lvl > before && p.lvl <= after); ev.emit('level', after, np, pf); }
   P.save();
 };
 P.addGears = function (n, why) { n = Math.round(n); if (!n) return; P.S.gears = Math.max(0, P.S.gears + n); if (n > 0) P.track('gears', n, 'add'); ev.emit('gears', n, why); P.save(); };
-P.cap = () => P.S.sandbox ? MX.Craft.MAX_PARTS : P.CAPS[clamp(P.S.capLvl, 0, P.CAPS.length - 1)];
-P.nextCap = () => P.S.capLvl + 1 < P.CAPS.length ? { cap: P.CAPS[P.S.capLvl + 1], cost: P.CAP_COST[P.S.capLvl + 1] } : null;
+P.cap = () => MX.Craft.MAX_PARTS;
+P.nextCap = () => null;
 P.buyCap = function () { const n = P.nextCap(); if (!n || P.S.gears < n.cost) return false; P.S.gears -= n.cost; P.S.capLvl++; P.save(); ev.emit('cap', n.cap); return true; };
 
 /* ---------- discoveries, pickups, medals ---------- */
@@ -3810,7 +3813,7 @@ In.hints = function (kind, dev) {
     for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, go, { passive: true });
     document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
   };
-  A.unlockCtx = function () { if (!mk()) return; if (ctx.state === 'suspended') ctx.resume(); if (!mus) startMusic(); if (!wind) startEnv(); };
+  A.unlockCtx = function () { if (!mk()) return; if (ctx.state === 'suspended') ctx.resume(); if (!wind) startEnv(); };
 
   /* ---------- one-shot helpers ---------- */
   function tone(f, dur, type, vol, f2, bus, delay) {
@@ -4129,26 +4132,41 @@ B.turn = function (axis) {
   B.last = turned; B.commit();
 };
 B.showPad = function (on) {
-  let el = document.getElementById('nudgePad'); if (el) el.remove(); if (!on) return;
-  el = document.createElement('div'); el.id = 'nudgePad';
-  el.style.cssText = 'position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);z-index:30;display:grid;grid-template-columns:repeat(3,46px);grid-auto-rows:46px;gap:4px;touch-action:manipulation';
-  for (const [t, x, y, col, row, name] of [['⬆', 0, 1, 2, 1, 'up'], ['⬅', -1, 0, 1, 2, 'left'], ['⬇', 0, -1, 2, 2, 'down'], ['➡', 1, 0, 3, 2, 'right']]) {
-    const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', 'Move ' + name);
-    b.style.cssText = 'grid-column:' + col + ';grid-row:' + row + ';border:1px solid #8cf;border-radius:10px;background:rgba(20,60,110,.82);color:#fff;font-size:20px';
-    b.addEventListener('click', () => B.move(x, y)); el.appendChild(b);
-  }
-  for (const [t, axis, col, name] of [['⟳', 'y', 1, 'Spin part'], ['⤵', 'x', 3, 'Tilt part']]) {
-    const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', name);
-    b.style.cssText = 'grid-column:' + col + ';grid-row:1;border:1px solid #fc6;border-radius:10px;background:rgba(90,60,10,.85);color:#fff;font-size:22px';
-    b.addEventListener('click', () => B.turn(axis)); el.appendChild(b);
-  }
-  document.body.appendChild(el); B.placePad();
+  for (const id of ['gizmo', 'moveBtn']) { const e = document.getElementById(id); if (e) e.remove(); }
+  B.moveOn = false; B.padOn = on;
 };
-B.placePad = function () {   // sit beside the info panel, never on top of it
-  const el = document.getElementById('nudgePad'); if (!el) return; const sd = document.getElementById('side'), r = sd && sd.getBoundingClientRect();
-  el.style.right = (r && r.width ? Math.max(10, window.innerWidth - r.left + 8) : 10) + 'px';
+B.placePad = function () {};
+B.gizmo = function () {
+  if (typeof document === 'undefined' || !B.padOn) return;
+  let btn = document.getElementById('moveBtn');
+  const anchor = document.querySelector('#bld [data-b="tool"]');
+  if (anchor && !btn) {
+    btn = anchor.cloneNode(false); btn.id = 'moveBtn'; btn.removeAttribute('data-b'); btn.removeAttribute('data-v'); btn.title = 'Move block'; btn.setAttribute('aria-label', 'Move block');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>';
+    btn.addEventListener('click', () => { B.moveOn = !B.moveOn; if (B.moveOn) { B.tool = 'select'; B.pin = null; if (MX.BuilderUI) MX.BuilderUI.refreshTop(); if (B.selPart < 0) MX.UI.toast('Tap a block to get its arrows', '', 1600); } });
+    anchor.parentNode.insertBefore(btn, anchor.nextSibling);
+  }
+  if (btn) { btn.style.background = B.moveOn ? '#5b3fe0' : ''; btn.style.color = B.moveOn ? '#fff' : ''; }
+  let g = document.getElementById('gizmo');
+  const pl = B.moveOn && B.craft.parts[B.selPart];
+  if (!pl) { if (g) g.style.display = 'none'; return; }
+  if (!g) {
+    g = document.createElement('div'); g.id = 'gizmo'; g.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:30';
+    for (const [t, dx, dy, act, name] of [['⬆', 0, -1, () => B.move(0, 1), 'Move up'], ['⬇', 0, 1, () => B.move(0, -1), 'Move down'], ['⬅', -1, 0, () => B.move(-1, 0), 'Move left'], ['➡', 1, 0, () => B.move(1, 0), 'Move right'], ['⟳', -0.75, -0.75, () => B.turn('y'), 'Spin part'], ['⤵', 0.75, -0.75, () => B.turn('x'), 'Tilt part']]) {
+      const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', name);
+      b.style.cssText = 'position:absolute;width:46px;height:46px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:20px;touch-action:none;user-select:none;background:' + (name[0] === 'M' ? '#1f6fd0' : '#b07a10') + ';left:' + (dx * 68 - 23) + 'px;top:' + (dy * 68 - 23) + 'px';
+      let wait, rep2; const stop = () => { clearTimeout(wait); clearInterval(rep2); };
+      b.addEventListener('pointerdown', e => { e.preventDefault(); stop(); act(); wait = setTimeout(() => { rep2 = setInterval(act, 160); }, 350); });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+      window.addEventListener('pointerup', stop); window.addEventListener('blur', stop);
+      b.addEventListener('contextmenu', e => e.preventDefault()); g.appendChild(b);
+    }
+    document.body.appendChild(g);
+  }
+  const G = MX.Game, R = G.R, d = C.dims(MX.PART_BY_ID[pl.t].size, pl.r);
+  const q = R.project([B.org[0] + (pl.x + d[0] / 2) * U, B.org[1] + (pl.y + d[1] / 2) * U, B.org[2] + (pl.z + d[2] / 2) * U], [0, 0, 0]);
+  g.style.display = ''; g.style.transform = 'translate(' + Math.round(q[0] * G.vw / R.w) + 'px,' + Math.round(q[1] * G.vh / R.h) + 'px)';
 };
-if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => B.placePad && B.placePad());
 /* hold a part in the list, drag it onto the build, let go */
 if (typeof document !== 'undefined') {
   let tile = null;
@@ -4220,6 +4238,7 @@ B.overlay = function () {
 
 /* ---------------- frame ---------------- */
 B.update = function (dt) {
+  B.gizmo();
   const G = Game(), R = G.R; if (!B.craft) return G.titleFrame(dt);
   /* camera */
   const look = In.consumeLook(), pan = In.consumePan(); cam.dist = clamp(cam.dist * Math.exp(look[2] * 0.06), 2.2, 120); if (pan[0] || pan[1]) B.pan(-pan[0] * 0.8, -pan[1] * 0.8);
