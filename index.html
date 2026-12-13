@@ -228,6 +228,7 @@ body:has(.scr.mx) #onl{display:none}
 .mainsw{width:26px;height:26px;border-radius:8px;border:2px solid rgba(255,255,255,.7);flex:none;margin-right:8px}
 .hl{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:9px}.hl li{padding-left:2px}
 #qab{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:8px}#qab button{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;border:1px solid var(--line,rgba(255,255,255,.2));background:var(--glass,rgba(8,14,30,.6));backdrop-filter:blur(8px);color:#fff;font:700 12px var(--fd,system-ui);letter-spacing:.05em;text-transform:uppercase;cursor:pointer}#qab button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}#qab em{font-style:normal;opacity:.55;font-size:10px;border:1px solid currentColor;border-radius:4px;padding:0 4px}html.tc #qab em{display:none}body:has(.scr.mx) #qab{display:none}
+.padf{outline:3px solid #ffd23f!important;outline-offset:2px;box-shadow:0 0 0 6px rgba(255,210,63,.25)!important;border-radius:10px}
 </style>
 <div id="app">
   <canvas id="gl" tabindex="0"></canvas>
@@ -1916,7 +1917,7 @@ C.compile = function (craft, opt) {
       const x = c.x + DIRS[d][0], y = c.y + DIRS[d][1], z = c.z + DIRS[d][2], q = grid.at(x, y, z); if (q < 0) continue; const o = P[q], key = C.keyOf(x, y, z);
       if (o === p) { const nb = nodeOf(p, p.cmap.get(key)); if (nb !== na) edge(na, nb, true); continue; }
       const rimW = (p.kind === 'rim' && o.kind === 'wheel') || (p.kind === 'wheel' && o.kind === 'rim');
-      if (!rimW && !(p.faces[d] && o.faces[d ^ 1])) continue;
+      if (!rimW && !((p.faces[d] || p.kind === 'wing') && (o.faces[d ^ 1] || o.kind === 'wing'))) continue;
       edge(na, nodeOf(o, o.cmap.get(key)), false);
     }
   }
@@ -2160,7 +2161,7 @@ const C_combine = (items, out) => MX.Craft.combineInertia(items, out);
 
 /* ---------------- control & logic ---------------- */
 VP.readInputs = function (inp) {
-  const s = this.sg, on = this.active && inp; for (const k of KEYS) { const v = on ? +inp[k] || 0 : 0; s[k] = isNum(v) ? v : 0; }
+  const s = this.sg, on = this.active && inp; for (const k of KEYS) { const v = on ? +inp[k] || 0 : 0; s[k] = isNum(v) ? (k === 'str' || k === 'rol' || k === 'yaw' ? -v : v) : 0; }
   this.aim = on && inp.aim ? inp.aim : null;
   const fwd = dot(this.v, mv(this.Rb, [0, 0, 1]));
   s.brake = on ? Math.max(s.up > 0.5 ? 1 : 0, s.thr < -0.05 && fwd > 1.2 ? -s.thr : 0) : (len(this.v) < 3 ? 0.35 : 0);
@@ -3211,7 +3212,7 @@ P.XPTO = L => L <= 0 ? 0 : 30 * L * L + 70 * L;                  // total xp nee
 P.RANKS = ['Scrap Rookie', 'Bolt Tightener', 'Garage Kid', 'Tinkerer', 'Wrencher', 'Mechanic', 'Gearhead', 'Rig Builder', 'Road Warrior', 'Stunt Pilot', 'Engineer', 'Fabricator', 'Master Builder', 'Ace', 'Prodigy', 'Visionary', 'Mech Lord', 'Star Tinkerer', 'Grand Mechanic', 'Mythic', 'Mechanix Legend'];
 P.CAPS = [80, 160, 280, 420, 560, 700]; P.CAP_COST = [0, 20, 45, 80, 120, 170];
 P.DEFAULTS = {
-  quality: 'auto', scale: 1, volume: 0.8, music: 0.5, fov: 62, shake: 1, invertY: false, tod: 10.5, cycle: true, hints: false, units: 'kmh', hudScale: 1, uiSize: 'small', voice: 1, touch: 'auto', names: true, theme: 'auto', world: 'auto', assist: 1, sens: 1, trails: true, shadows: true, sfx: 1, engine: 0.9, env: 0.8, uisnd: true, mute: false, fps: 0, vibe: true, padSens: 1, lang: 'en', region: 'global', autoTr: true, maxPl: 8, privacy: 'friends', weather: true, mode: 'sandbox'
+  quality: 'auto', scale: 1, volume: 0.8, music: 0.5, fov: 62, shake: 1, invertY: false, tod: 10.5, cycle: true, hints: false, units: 'kmh', hudScale: 1, uiSize: 'small', mouseLook: 'lock', padSens: 1, vibe: true, voice: 1, touch: 'auto', names: true, theme: 'auto', world: 'auto', assist: 1, sens: 1, trails: true, shadows: true, sfx: 1, engine: 0.9, env: 0.8, uisnd: true, mute: false, fps: 0, vibe: true, padSens: 1, lang: 'en', region: 'global', autoTr: true, maxPl: 8, privacy: 'friends', weather: true, mode: 'sandbox'
 };
 const DEF = () => ({
   v: 1, name: 'Pilot' + (100 + Math.floor(Math.random() * 900)), sandbox: false, xp: 0, gears: 0, capLvl: 0, zones: {}, medals: {}, picks: {}, chDone: {}, stats: {}, garage: [], seen: {}, playSec: 0, t0: Date.now(), best: {},
@@ -3621,7 +3622,7 @@ In.init = function (canvas) {
     if (p) {
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; p.moved += Math.abs(dx) + Math.abs(dy);
       if (S.ptrs.size >= 2) { const a = [...S.ptrs.values()], d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), mid = [(a[0].x + a[1].x) / 2, (a[0].y + a[1].y) / 2]; if (S.pinch) S.zoom += (S.pinch - d) * 0.012; S.pinch = d; if (S.pmid) { S.pan = S.pan || [0, 0]; S.pan[0] += mid[0] - S.pmid[0]; S.pan[1] += mid[1] - S.pmid[1]; } S.pmid = mid; }
-      else if (!In.target || !In.target.noLook || In.target.noLook(e, p)) { S.look[0] += dx; S.look[1] += dy; }
+      else if (g.document.pointerLockElement !== canvas && (!In.target || !In.target.noLook || In.target.noLook(e, p))) { S.look[0] += dx; S.look[1] += dy; }
     }
     if (In.target && In.target.pMove) In.target.pMove(e, S.ptrs.size);
   });
@@ -3630,9 +3631,17 @@ In.init = function (canvas) {
   canvas.addEventListener('pointerleave', () => { In.ptr.over = false; });
   canvas.addEventListener('wheel', e => { e.preventDefault(); S.wheel += Math.sign(e.deltaY) * Math.min(3, Math.abs(e.deltaY) / 100 || 1); if (In.target && In.target.pWheel) In.target.pWheel(e); }, { passive: false });
   W.addEventListener('gamepadconnected', () => In.setDev('pad'));
+  /* desktop mouse look: click the game to capture the mouse (Esc = pause / release). Setting "Mouse look": Capture or Drag. */
+  const want = () => !S.touchOn && In.lockWanted && In.lockWanted();
+  canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && want() && g.document.pointerLockElement !== canvas) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (_) { /* ignore */ } } });
+  g.document.addEventListener('mousemove', e => { if (g.document.pointerLockElement === canvas) { S.look[0] += e.movementX; S.look[1] += e.movementY; } });
+  let wasLocked = false;
+  g.document.addEventListener('pointerlockchange', () => { const l = g.document.pointerLockElement === canvas; if (wasLocked && !l && !In._unlock && want()) S.edge.pause = true; wasLocked = l; In._unlock = false; });
+  setInterval(() => { if (g.document.pointerLockElement === canvas && !want()) { In._unlock = true; try { g.document.exitPointerLock(); } catch (_) { /* ignore */ } } }, 200);
 };
-In.take = n => { if (S.edge[n]) { S.edge[n] = false; return true; } return false; };
-In.clearEdges = () => { for (const k in S.edge) S.edge[k] = false; };
+S.pedge = Object.create(null);   /* gamepad edges are raised while the frame is being read, so they outlive the end-of-frame clear */
+In.take = n => { if (S.edge[n]) { S.edge[n] = false; return true; } if (S.pedge[n] > performance.now()) { S.pedge[n] = 0; return true; } return false; };
+In.clearEdges = all => { for (const k in S.edge) S.edge[k] = false; if (all) for (const k in S.pedge) S.pedge[k] = 0; };
 In.press = n => { S.edge[n] = true; };
 In.consumeLook = () => { const o = [S.look[0], S.look[1], S.zoom + S.wheel * 1.2]; S.look[0] = S.look[1] = 0; S.zoom = 0; S.wheel = 0; return o; };
 In.consumePan = () => { const p = S.pan || [0, 0]; S.pan = null; return p; };
@@ -3641,6 +3650,7 @@ In.pointerMoved = id => { const p = S.ptrs.get(id); return p ? p.moved : 0; };
 /* ------- gamepad ------- */
 const dz = (v, d) => Math.abs(v) < (d || 0.14) ? 0 : (v - Math.sign(v) * (d || 0.14)) / (1 - (d || 0.14));
 function pad() { const l = navigator.getGamepads ? navigator.getGamepads() : []; for (const p of l) if (p && p.connected) return p; return null; }
+In.rumble = (mag, ms) => { try { if (!MX.Prog.cfg('vibe')) return; const p = S.dev === 'pad' ? pad() : null; if (p && p.vibrationActuator && p.vibrationActuator.playEffect) p.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, mag), weakMagnitude: Math.min(1, mag * 0.6) }).catch(() => { }); else if (S.dev === 'touch' && navigator.vibrate) navigator.vibrate(Math.min(200, ms)); } catch (e) { /* ignore */ } };
 In.padInfo = () => { const p = pad(); return p ? p.id : null; };
 const padBtn = (p, i) => p.buttons[i] ? (p.buttons[i].pressed ? 1 : 0) : 0;
 
@@ -3671,10 +3681,12 @@ In.read = function (prof, dt) {
     else if (kind === 'sub') { add('str', lx); add('yaw', lx * 0.6); add('thr', -ly || (rt - lt)); add('pit', ry); }
     else { add('str', lx); add('thr', rt - lt || -ly); add('yaw', padBtn(p, 5) - padBtn(p, 4)); }
     if (kind !== 'heli') { o.up = Math.max(o.up, padBtn(p, 0)); o.dn = Math.max(o.dn, padBtn(p, 1)); } else { o.up = Math.max(o.up, padBtn(p, 0)); o.dn = Math.max(o.dn, padBtn(p, 1)); }
-    o.boost = Math.max(o.boost, padBtn(p, 2)); o.a1 = Math.max(o.a1, padBtn(p, 12)); o.a2 = Math.max(o.a2, padBtn(p, 13)); o.a3 = Math.max(o.a3, padBtn(p, 14)); o.a4 = Math.max(o.a4, padBtn(p, 15));
-    S.look[0] += rx * 14 * (kind === 'heli' ? 0 : 1); S.look[1] += ry * 10 * (kind === 'sub' ? 0 : 1);
-    const prev = S.padPrev, edge = (i, name) => { const v = padBtn(p, i); if (v && !prev[i]) S.edge[name] = true; prev[i] = v; };
-    edge(9, 'pause'); edge(8, 'map'); edge(3, 'cam'); edge(10, 'lights'); edge(11, 'reset'); edge(7 + 100, 'noop');
+    const foot = kind === 'foot'; o.boost = Math.max(o.boost, foot ? padBtn(p, 10) : padBtn(p, 2)); o.a1 = Math.max(o.a1, padBtn(p, 12)); o.a2 = Math.max(o.a2, padBtn(p, 13)); o.a3 = Math.max(o.a3, padBtn(p, 14)); o.a4 = Math.max(o.a4, padBtn(p, 15));
+    const ps = (MX.Prog && MX.Prog.cfg('padSens')) || 1, k60 = Math.min(dt, 0.1) * 60; S.look[0] += rx * 14 * ps * k60 * (kind === 'heli' ? 0 : 1); S.look[1] += ry * 10 * ps * k60 * (kind === 'sub' ? 0 : 1);
+    const prev = S.padPrev, edge = (i, name) => { const v = padBtn(p, i); if (v && !prev[i]) S.pedge[name] = performance.now() + 800; prev[i] = v; };
+    edge(9, 'pause'); edge(8, 'map'); edge(11, 'reset');
+    if (foot) { edge(2, 'use'); edge(3, 'exit'); edge(5, 'gadget'); }                    /* on foot: X use, Y get in vehicle, RB gravity gun, L3 sprint */
+    else { edge(3, 'cam'); edge(10, 'lights'); if (kind === 'ground' || kind === 'boat' || kind === 'sub') edge(1, 'exit'); else { const hb = padBtn(p, 1); S.padHold = hb ? (S.padHold || 0) + dt : 0; if (S.padHold > 0.7 && !S.padHeld) { S.padHeld = 1; S.pedge.exit = performance.now() + 800; } if (!hb) S.padHeld = 0; } }
   }
   /* touch */
   if (S.touchOn) {
@@ -3923,11 +3935,13 @@ B.enter = function (craft, opt) {
   if (!B.sel) B.sel = 'blk_2x2'; if (!MX.PART_BY_ID[B.sel]) B.sel = MX.PARTS[0].id;
   G.setState('build'); In.target = B.inputTarget; In.S.enabled = true; G.tod = 10.5; G.cam.init = false;
   if (MX.BuilderUI) MX.BuilderUI.open();
+  B.last = null; B.showPad(true);
 };
 B.exit = function (to) {
   const G = Game(); to = to || B.from;
   if (MX.BuilderUI) MX.BuilderUI.close();
-  if (to === 'test') { const c = C.clone(B.craft); if (!c.parts.length) { MX.UI.toast('Add some parts first!', 'bad'); if (MX.BuilderUI) MX.BuilderUI.open(); return; } const dr = B.model && B.model.hasDriver; if (!dr) MX.UI.toast('Tip: add a seat so you can drive it. Driving from the first block for now.', 'bad', 4200); G.playCraft(c); return; }
+  B.showPad(false);
+  if (to === 'test') { const c = C.clone(B.craft); if (!c.parts.length) { MX.UI.toast('Add some parts first!', 'bad'); if (MX.BuilderUI) MX.BuilderUI.open(); B.showPad(true); return; } const dr = B.model && B.model.hasDriver; if (!dr) MX.UI.toast('Tip: add a seat so you can drive it. Driving from the first block for now.', 'bad', 4200); G.playCraft(c); return; }
   if (to === 'drive' && G.me) { G.setState('drive'); return; } G.setState('title');
 };
 B.freeGpu = function () { if (B.gpu) { try { B.gpu.free(); } catch (e) { /* ignore */ } B.gpu = null; } };
@@ -3985,12 +3999,13 @@ const mat3dot = (a, b) => { const A = C.ROT[a], Bm = C.ROT[b]; let s = 0; for (l
 function validRots(def, f, dirIdx) { const out = []; for (let r = 0; r < 24; r++) { const wf = C.worldFaces(def, { r, f }); if (wf[dirIdx]) out.push(r); } return out; }
 B.connects = function (def, pl) {
   if (!B.craft.parts.length) return true; const wf = C.worldFaces(def, pl);
-  for (const c of C.cells(def, pl)) for (let d = 0; d < 6; d++) { if (!wf[d]) continue; const n = B.grid.at(c.x + DIRS[d][0], c.y + DIRS[d][1], c.z + DIRS[d][2]); if (n < 0) continue; const od = MX.PART_BY_ID[B.craft.parts[n].t]; if (od && C.worldFaces(od, B.craft.parts[n])[OPP[d]]) return true; if (od && ((od.kind === 'rim' && def.kind === 'wheel') || (od.kind === 'wheel' && def.kind === 'rim'))) return true; }
+  for (const c of C.cells(def, pl)) for (let d = 0; d < 6; d++) { if (!wf[d] && def.kind !== 'wing') continue; const n = B.grid.at(c.x + DIRS[d][0], c.y + DIRS[d][1], c.z + DIRS[d][2]); if (n < 0) continue; const od = MX.PART_BY_ID[B.craft.parts[n].t]; if (od && (od.kind === 'wing' || C.worldFaces(od, B.craft.parts[n])[OPP[d]])) return true; if (od && ((od.kind === 'rim' && def.kind === 'wheel') || (od.kind === 'wheel' && def.kind === 'rim'))) return true; }
   return false;
 };
 B.eval = function (hit, id) {
   const def = MX.PART_BY_ID[id || B.sel]; if (!def || !hit) return null; const n = hit.norm; const dirIdx = DIRS.findIndex(d => d[0] === -n[0] && d[1] === -n[1] && d[2] === -n[2]);
-  let r = B.r; const f = B.f;
+  let r = B.r; let f = B.f;
+  if (!hit.floor && def.kind === 'wing' && !C.worldFaces(def, { r, f })[dirIdx] && C.worldFaces(def, { r, f: f ^ 1 })[dirIdx]) f ^= 1;
   if (!hit.floor && def.conn) { const wf = C.worldFaces(def, { r, f }); if (!wf[dirIdx]) { const cands = validRots(def, f, dirIdx); if (cands.length) { let best = cands[0], bs = -1e9; for (const c of cands) { const s = mat3dot(r, c); if (s > bs) { bs = s; best = c; } } r = best; } } }
   const tc = [hit.cell[0] + n[0], hit.cell[1] + n[1], hit.cell[2] + n[2]], cells = C.cells(def, { t: id, x: 0, y: 0, z: 0, r, f }), dm = C.dims(def.size, r);
   let best = null, bd = 1e9; const pt = hit.pt;
@@ -4005,7 +4020,7 @@ B.place = function (ev) {
   const pl = ev.pl, first = !B.craft.parts.length; B.grid.add(pl); let mir = null;
   if (first) { const dm = C.dims(ev.def.size, pl.r); B.mx = Math.round((pl.x + dm[0] / 2) * 2) / 2; }
   else if (B.mirror) { const m = C.mirror(pl, B.mx); if (m && (m.x !== pl.x || m.r !== pl.r || m.f !== pl.f) && B.craft.parts.length < Pg.cap() && B.grid.canPlace(m)) { B.grid.add(m); mir = m; } }
-  B.commit(); if (MX.Audio) MX.Audio.place(); void mir; return true;
+  B.last = pl; B.commit(); if (MX.Audio) MX.Audio.place(); void mir; return true;
 };
 B.removeAt = function (n) { if (n < 0 || n >= B.craft.parts.length) return; const pl = B.craft.parts[n]; let n2 = -1; if (B.mirror) { const m = C.mirror(pl, B.mx); if (m) { const k = B.grid.at(m.x, m.y, m.z); if (k >= 0 && k !== n && B.craft.parts[k].t === pl.t) n2 = k; } }
   const rm = [n]; if (n2 >= 0) rm.push(n2); rm.sort((a, b) => b - a); for (const i of rm) B.craft.parts.splice(i, 1); B.selPart = -1; B.commit(); if (MX.Audio) MX.Audio.remove(); };
@@ -4020,14 +4035,15 @@ B.setSetting = function (n, key, val) { const pl = B.craft.parts[n]; if (!pl) re
 /* ---------------- input ---------------- */
 let down = null;
 B.inputTarget = {
-  pDown(e, n) { if (n > 1) { if (down) down.multi = true; return; } down = { x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, btn: e.button, drag: false, multi: false, touch: e.pointerType === 'touch' }; },
+  pDown(e, n) { if (n > 1) { if (down) down.multi = true; return; } down = { x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, btn: e.button, drag: false, multi: false, touch: e.pointerType === 'touch' }; down.build = B.tool === 'place' && e.button === 0 && !!B.pickRay(e.clientX, e.clientY); },
   pMove(e, n) {
     if (!down) return; const dx = e.clientX - down.px, dy = e.clientY - down.py; down.px = e.clientX; down.py = e.clientY;
-    if (n > 1) { down.multi = true; return; }
+    if (n > 1) { down.multi = true; if (down.build) B.setPin(null); return; }
     if (!down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7) down.drag = true;
+    if (down.drag && !down.multi && down.build) { B.dragTo(e.clientX, e.clientY); return; }
     if (down.drag && !down.multi) { if ((e.buttons & 2) || (e.buttons & 4)) B.pan(dx, dy); else { cam.yaw -= dx * 0.0072; cam.pitch = clamp(cam.pitch + dy * 0.0062, -1.45, 1.5); } cam.want = null; }
   },
-  pUp(e, p, n) { const d = down; if (n === 0) down = null; if (!d || d.drag || d.multi || d.btn !== 0) return; B.click(e.clientX, e.clientY, d.touch); },
+  pUp(e, p, n) { const d = down; if (n === 0) down = null; if (d && d.build && d.drag && !d.multi) { if (e.type !== 'pointercancel') B.drop(e.clientX, e.clientY); else B.setPin(null); return; } if (!d || d.drag || d.multi || d.btn !== 0) return; B.click(e.clientX, e.clientY, d.touch); },
   key(e) { B.key(e); },
   noLook() { return false; },
 };
@@ -4053,6 +4069,44 @@ B.key = function (e) {
     case 'Enter': B.exit('test'); break; case 'Escape': if (MX.UI.anyOpen()) MX.UI.closeTop(); else if (MX.BuilderUI) MX.BuilderUI.menu(); break; case 'KeyP': B.exit('test'); break; }
 };
 B.setTool = function (t) { B.tool = t; B.pin = null; if (t !== 'select') B.selPart = -1; if (MX.BuilderUI) { MX.BuilderUI.refreshTop(); MX.BuilderUI.selChanged(); } };
+
+/* ---------------- drag, drop, nudge ---------------- */
+B.setPin = function (ev) { B.pin = ev; if (MX.BuilderUI) MX.BuilderUI.pinChanged(); };
+B.dragTo = function (x, y) { const h = B.pickRay(x, y); B.setPin(h ? B.eval(h) : null); };
+B.drop = function (x, y) { const h = B.pickRay(x, y), ev = h ? B.eval(h) : null; B.setPin(null); if (ev) B.place(ev); };
+B.move = function (sx, sy) {
+  const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), alongX = Math.abs(c) >= Math.abs(s);
+  const d = [alongX ? sx * Math.sign(c) : 0, sy, alongX ? 0 : -sx * Math.sign(s)];
+  const shift = p => Object.assign({}, p, { x: p.x + d[0], y: p.y + d[1], z: p.z + d[2] });
+  if (B.pin) { const pl = shift(B.pin.pl), free = B.grid.canPlace(pl), ok = free && B.connects(B.pin.def, pl) && B.craft.parts.length < Pg.cap(); B.setPin({ pl, def: B.pin.def, ok, why: ok ? '' : free ? 'Not connected' : 'Blocked' }); return; }
+  const P = B.craft.parts, n = B.selPart >= 0 ? B.selPart : P.indexOf(B.last);
+  if (n < 0) { MX.UI.toast('Place or select a block first', 'bad', 1400); return; }
+  const old = P[n], move = [[n, shift(old)]];
+  if (B.mirror) { const m = C.mirror(old, B.mx), k = m ? B.grid.at(m.x, m.y, m.z) : -1; if (k >= 0 && k !== n && P[k].t === old.t) { const t = C.mirror(move[0][1], B.mx); t.c = P[k].c; move.push([k, t]); } }
+  const g2 = new C.Grid({ parts: P.filter((_, i) => !move.some(q => q[0] === i)) });
+  for (const q of move) { if (!g2.canPlace(q[1])) { MX.UI.toast('Blocked', 'bad', 1000); return; } g2.add(q[1]); }
+  for (const q of move) P[q[0]] = q[1];
+  B.last = move[0][1]; B.commit();
+};
+B.showPad = function (on) {
+  let el = document.getElementById('nudgePad'); if (el) el.remove(); if (!on) return;
+  el = document.createElement('div'); el.id = 'nudgePad';
+  el.style.cssText = 'position:fixed;right:calc(env(safe-area-inset-right,0px) + 10px);top:42%;z-index:30;display:grid;grid-template-columns:repeat(3,46px);grid-auto-rows:46px;gap:4px;touch-action:manipulation';
+  for (const [t, x, y, col, row, name] of [['⬆', 0, 1, 2, 1, 'up'], ['⬅', -1, 0, 1, 2, 'left'], ['⬇', 0, -1, 2, 2, 'down'], ['➡', 1, 0, 3, 2, 'right']]) {
+    const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', 'Move ' + name);
+    b.style.cssText = 'grid-column:' + col + ';grid-row:' + row + ';border:1px solid #8cf;border-radius:10px;background:rgba(20,60,110,.82);color:#fff;font-size:20px';
+    b.addEventListener('click', () => B.move(x, y)); el.appendChild(b);
+  }
+  document.body.appendChild(el);
+};
+/* drag a part out of the parts list and let go over the machine */
+if (typeof document !== 'undefined') {
+  let tile = null; const cv = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.tagName === 'CANVAS'; };
+  document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('[data-b="part"]'); tile = null; if (!t || MX.Game.state !== 'build') return; let l = t.parentElement; while (l && l.scrollWidth <= l.clientWidth && l.scrollHeight <= l.clientHeight) l = l.parentElement; t.style.touchAction = l && l.scrollWidth > l.clientWidth ? 'pan-x' : 'pan-y'; tile = { el: t, id: e.pointerId, on: false }; }, true);
+  document.addEventListener('pointermove', e => { if (!tile || e.pointerId !== tile.id) return; if (cv(e)) { if (!tile.on) { tile.on = true; MX.BuilderUI.pick(tile.el.dataset.v); } B.dragTo(e.clientX, e.clientY); } else if (tile.on) B.setPin(null); }, true);
+  const end = e => { if (!tile || e.pointerId !== tile.id) return; if (tile.on) { if (e.type === 'pointerup' && cv(e)) B.drop(e.clientX, e.clientY); else B.setPin(null); } tile = null; };
+  document.addEventListener('pointerup', end, true); document.addEventListener('pointercancel', end, true);
+}
 
 /* ---------------- ghosts ---------------- */
 B.ghostGpu = function (pl) {
@@ -4185,6 +4239,7 @@ Game.setState = function (s) {
   else { In.target = null; }
   if (old !== s) { if (MX.UI && MX.UI.onState) MX.UI.onState(s, old); if (MX.Audio) MX.Audio.setState(s); }
 };
+In.lockWanted = () => (Game.state === 'drive' || Game.state === 'foot') && !Game.paused && !(MX.UI && MX.UI.anyOpen && MX.UI.anyOpen()) && Pg.cfg('mouseLook') !== 'drag';
 Game.inputTarget = { key(e) { if (e.code === 'KeyF') In.press('use'); } };
 Game.pause = function (on) { if (Game.state !== 'drive') return; Game.paused = on == null ? !Game.paused : !!on; if (MX.UI) MX.UI.onPause(Game.paused); if (MX.Audio) MX.Audio.pause(Game.paused); };
 
@@ -4330,7 +4385,7 @@ Game.driveUpdate = function (dt) {
     Pg.track('dist', sp * dt, 'add'); Pg.track('top', sp, 'max'); Pg.track('alt', Math.max(0, st.alt), 'max'); if (st.water > 0.5) Pg.track('depth', Math.max(0, -st.alt), 'max');
     const airborne = e.prof.kind === 'ground' && st.ground === 0 && v.nContacts === 0 && st.water < 0.05 && st.alt - W.groundAt(v.x[0], v.x[2], v.x[1] + 3).y > 1.4;
     if (airborne) { S.air += dt; S.airMax = Math.max(S.airMax, S.air); Pg.track('air', S.air, 'max'); } else S.air = 0;
-    if (v.crash > 8) { const k = clamp(v.crash / 40, 0.1, 1); cam.shake = Math.max(cam.shake, k * 0.5); if (v.crash > 14) Pg.track('crashes', 1, 'add'); if (MX.Audio) MX.Audio.hit(k); if (MX.FX) MX.FX.impact(e); else Game.emitCrash(v, k); v.crash = 0; }
+    if (v.crash > 8) { const k = clamp(v.crash / 40, 0.1, 1); cam.shake = Math.max(cam.shake, k * 0.5); if (v.crash > 14) Pg.track('crashes', 1, 'add'); if (MX.Audio) MX.Audio.hit(k); In.rumble(k, 80 + k * 260); if (MX.FX) MX.FX.impact(e); else Game.emitCrash(v, k); v.crash = 0; }
     Pg.S.playSec += dt;
     if (v.events.length) for (const ev of v.events) if (ev.type === 'detach' && Game.onDetach) Game.onDetach(e, ev);
   }
@@ -5407,7 +5462,7 @@ UI.open = function (name, props, opt) {
   const root = $('scr'); const top = UI.stack[UI.stack.length - 1];
   if (top && top.name === name && !opt.force) { top.props = props; UI.render(top); return; }
   if (opt.replace && top) { UI.stack.pop(); }
-  const ent = { name, props: props || {}, def }; UI.stack.push(ent); UI.render(ent); if (root) root.style.pointerEvents = 'auto'; In.S.enabled = false; In.clearEdges(); Object.keys(In.S.keys).forEach(k => { In.S.keys[k] = false; });
+  const ent = { name, props: props || {}, def }; UI.stack.push(ent); UI.render(ent); if (root) root.style.pointerEvents = 'auto'; In.S.enabled = false; In.clearEdges(true); Object.keys(In.S.keys).forEach(k => { In.S.keys[k] = false; });
 };
 UI.render = function (ent) {
   const root = $('scr'); if (!root) return; const def = ent.def; const html = def.html(ent.props || {}, ent);
@@ -5737,7 +5792,7 @@ UI.fmtV = (v, f) => f === 'pct' ? Math.round(v * 100) + '%' : f === 'deg' ? Math
 const cyc = (k, opts) => { const cur = String(cv(k, opts[0][0])); const o = opts.find(x => String(x[0]) === cur) || opts[0]; return '<div class="sel" data-cyc="' + k + '"><button data-dir="-1" aria-label="Previous">‹</button><span>' + esc(o[1]) + '</span><button data-dir="1" aria-label="Next">›</button></div>'; };
 const OPT = {
   quality: [['auto', 'Auto'], ['low', 'Low'], ['med', 'Medium'], ['high', 'High']], scale: [[0.5, '50%'], [0.65, '65%'], [0.8, '80%'], [1, '100%']], fps: [[0, 'Unlimited'], [30, '30 FPS'], [60, '60 FPS'], [120, '120 FPS']],
-  units: [['kmh', 'km/h'], ['mph', 'mph']], theme: [['auto', 'Match device'], ['dark', 'Dark'], ['light', 'Light']], touch: [['auto', 'Auto'], ['on', 'Always on'], ['off', 'Off']], damage: [['full', 'Realistic (explosions)'], ['smoke', 'Smoke & sparks only'], ['off', 'Off']], uiSize: [['small', 'Small (desktop-like)'], ['medium', 'Medium'], ['normal', 'Large']], maxPl: [[2, '2 Players'], [3, '3 Players'], [4, '4 Players'], [5, '5 Players'], [6, '6 Players'], [7, '7 Players'], [8, '8 Players']],
+  units: [['kmh', 'km/h'], ['mph', 'mph']], theme: [['auto', 'Match device'], ['dark', 'Dark'], ['light', 'Light']], touch: [['auto', 'Auto'], ['on', 'Always on'], ['off', 'Off']], mouseLook: [['lock', 'Capture mouse (click to play)'], ['drag', 'Hold click and drag']], damage: [['full', 'Realistic (explosions)'], ['smoke', 'Smoke & sparks only'], ['off', 'Off']], uiSize: [['small', 'Small (desktop-like)'], ['medium', 'Medium'], ['normal', 'Large']], maxPl: [[2, '2 Players'], [3, '3 Players'], [4, '4 Players'], [5, '5 Players'], [6, '6 Players'], [7, '7 Players'], [8, '8 Players']],
   privacy: [['friends', 'Friends Only'], ['public', 'Public'], ['private', 'Invite Code']], mode: [['sandbox', 'Sandbox'], ['races', 'Races'], ['free', 'Free Roam']], lang: [['en', 'English']], region: [['global', 'Global'], ['na', 'North America'], ['eu', 'Europe'], ['af', 'Africa'], ['as', 'Asia'], ['oc', 'Oceania'], ['sa', 'South America']],
 };
 UI.OPT = OPT; UI.ctl = { R, tog, slid, cyc };
@@ -5823,7 +5878,7 @@ function pane(tab, p) {
     case 'ctl': { const t = p.plat || (In_().isTouchDevice() ? 'mobile' : 'pc');
       return '<h2 class="t">Controls</h2><div class="rule"></div><div class="sub" style="margin-top:0">Platform Selection</div><div class="tl">' + [['mobile', MI.phone, 'Mobile'], ['pc', MI.screen, 'PC'], ['console', MI.pad, 'Console']].map(x => '<button class="gb ' + (t === x[0] ? 'on' : '') + '" data-plat="' + x[0] + '">' + x[1] + x[2] + '</button>').join('') + '</div><div class="cols3">' +
         '<div class="gp"><h3>' + MI.phone + 'Mobile</h3>' + R('', 'Touch controls', cyc('touch', OPT.touch)) + R('', 'Crash damage', cyc('damage', OPT.damage), 'Hard hits smoke, burn and can blow your machine up') + R('', 'Interface size', cyc('uiSize', OPT.uiSize), 'Small shows more of the screen, like a desktop page') + R('', 'Camera sensitivity', slid('sens', 0.3, 2.5, 0.1, 'x')) + R('', 'Button size', slid('hudScale', 0.7, 1.4, 0.05)) + '</div>' +
-        '<div class="gp"><h3>' + MI.screen + 'PC</h3>' + R('', 'Mouse sensitivity', slid('sens', 0.3, 2.5, 0.1, 'x')) + R('', 'Invert mouse', tog('invertY')) + '<button class="gb sm" style="margin-top:4px" data-go="keys">' + MI.kb + 'Key bindings' + '</button></div>' +
+        '<div class="gp"><h3>' + MI.screen + 'PC</h3>' + R('', 'Mouse look', cyc('mouseLook', OPT.mouseLook), 'Capture hides the cursor; Esc pauses') + R('', 'Mouse sensitivity', slid('sens', 0.3, 2.5, 0.1, 'x')) + R('', 'Invert mouse', tog('invertY')) + '<button class="gb sm" style="margin-top:4px" data-go="keys">' + MI.kb + 'Key bindings' + '</button></div>' +
         '<div class="gp"><h3>' + MI.pad + 'Console</h3>' + R('', 'Stick sensitivity', slid('padSens', 0.3, 2.5, 0.1, 'x')) + R('', 'Vibration', tog('vibe')) + '<button class="gb sm" style="margin-top:4px" data-go="keys" data-p=\'{"pad":1}\'>' + MI.pad + 'Button mapping</button></div></div>'; }
     case 'lang': return '<h2 class="t" style="display:flex;gap:10px;align-items:center">' + MI.globe.replace('<svg', '<svg style="width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2"') + 'Language</h2><div class="mut" style="margin:-2px 0 6px">Choose your preferred language and region.</div><div class="rule"></div>' + R(MI.globe, 'Language Selection', cyc('lang', OPT.lang), 'More languages are coming — English for now') + R(MI.globe, 'Region', cyc('region', OPT.region), 'Used to find rooms near you') + R(MI.chat, 'Auto-Translate Chat', tog('autoTr'), 'Translate room chat when your browser supports it');
     default: return aboutPane();
@@ -5879,7 +5934,7 @@ UI.define('help', {
 UI.define('doc', { html(p) { const d = DOCS[p && p.d] || DOCS.credits; return UI.sheet(d[0], '<div style="font-size:15px;line-height:1.6">' + d[1] + '</div>', '', { size: 'md' }); } });
 const KEYS = [['W / S', 'Throttle / brake'], ['A / D', 'Steer'], ['↑ / ↓', 'Pitch'], ['← / →', 'Roll'], ['Q / E', 'Yaw'], ['Space', 'Up / handbrake'], ['Shift', 'Boost'], ['Ctrl / C', 'Down'], ['1 – 4', 'Actions'], ['L', 'Lights'], ['V', 'Camera'], ['M / Tab', 'Map'], ['R', 'Reset (hold = respawn)'], ['B', 'Build'], ['F', 'Use / start race'], ['T / Enter', 'Chat'], ['Esc / P', 'Menu']];
 const FOOTK = [['W A S D', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['G', 'Gravity gun'], ['Space / C', 'Gun up / down'], ['X', 'Get in / out'], ['Mouse', 'Look'], ['Enter / T', 'Chat'], ['M', 'Map'], ['B', 'Build'], ['Esc', 'Menu']];
-const PAD = [['Left stick', 'Steer / roll'], ['Right stick', 'Camera / pitch & yaw'], ['RT / LT', 'Throttle / brake'], ['A', 'Up / handbrake'], ['B', 'Down'], ['X', 'Action 1'], ['Y', 'Camera'], ['LB / RB', 'Yaw'], ['Start', 'Menu']];
+const PAD = [['Left stick', 'Steer / roll'], ['Right stick', 'Camera / pitch & yaw'], ['RT / LT', 'Throttle / brake'], ['A', 'Up / jump / handbrake'], ['B', 'Down · get out (ground) · hold to get out (air)'], ['X', 'Boost'], ['Y', 'Camera'], ['LB / RB', 'Yaw'], ['D-pad', 'Gadgets 1–4'], ['L3 / R3', 'Lights / Reset'], ['Select', 'Map'], ['Start', 'Menu'], ['On foot: X use · Y get in · RB gravity gun · L3 sprint', '']];
 UI.define('keys', { html(p) { const L = (p && p.pad) ? PAD : KEYS; return UI.sheet((p && p.pad) ? 'Controller Layout' : 'Key Bindings', '<div class="grid s" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">' + L.map(k => '<div class="sr" style="margin:0"><div class="l">' + k[1] + '</div><b class="chip acc">' + k[0] + '</b></div>').join('') + '</div>', '', { size: 'md' }); } });
 UI.define('confirm', { html(p) { return UI.sheet(esc(p.t || 'Are you sure?'), '<div>' + esc(p.text || p.m || '') + '</div>', '<button class="btn" data-back>Cancel</button><button class="btn bad" data-act="' + esc(p.act) + '">Confirm</button>', { size: 'sm', noX: true }); } });
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -6632,6 +6687,40 @@ UI.acts['ac-del2'] = () => A.remove();
   el.addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (!b) return; const G = MX.Game; if (G.state !== 'drive') return; if (b.dataset.q === 'build') UI.acts['p-build'](); else UI.open('community'); });
   setInterval(() => { const G = MX.Game, show = G.state === 'drive' && !G.paused && !(UI.anyOpen && UI.anyOpen()); if (el.hidden === show) el.hidden = !show; }, 250);
 }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* ==== 86_pad.js ==== */
+/* MECHANIX controller menu navigation: D-pad / left stick moves a focus ring over the open screen, A presses, B goes back, Start closes. */
+(function (g) {
+'use strict';
+const MX = g.MX, UI = MX.UI, In = MX.Input;
+let prev = [], rep = 0, cur = null, last = 0;
+const SEL = 'button,[data-act],[data-go],[data-back],a[href],input:not([type=hidden]),select,[data-cyc] button,[data-plat],[data-gotab],[data-pk]';
+const pad = () => { const l = navigator.getGamepads ? navigator.getGamepads() : []; for (const p of l) if (p && p.connected) return p; return null; };
+const vis = el => { if (el.disabled) return false; const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none'; };
+const items = () => { const t = UI.stack[UI.stack.length - 1]; if (!t || !t.root) return []; return [...t.root.querySelectorAll(SEL)].filter(vis); };
+const setFocus = el => { if (cur && cur.classList) cur.classList.remove('padf'); cur = el; if (el) { el.classList.add('padf'); try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* ignore */ } } };
+const move = (dx, dy) => {
+  const L = items(); if (!L.length) return; if (!cur || !L.includes(cur)) { setFocus(L[0]); return; }
+  const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2; let best = null, bs = 1e9;
+  for (const el of L) { if (el === cur) continue; const r = el.getBoundingClientRect(), x = r.left + r.width / 2 - ax, y = r.top + r.height / 2 - ay, along = x * dx + y * dy, side = Math.abs(x * dy) + Math.abs(y * dx); if (along <= 2) continue; const sc = along + side * 2.2; if (sc < bs) { bs = sc; best = el; } }
+  if (best) setFocus(best);
+};
+const press = el => { if (!el) return; if (el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'range') { el.focus(); return; } if (el.tagName === 'SELECT') { el.focus(); return; } el.click(); };
+const adjust = d => { if (!cur) return false; if (cur.tagName === 'INPUT' && cur.type === 'range') { const st = +cur.step || 1; cur.value = String(+cur.value + d * st); cur.dispatchEvent(new Event('input', { bubbles: true })); return true; } if (cur.tagName === 'SELECT') { cur.selectedIndex = Math.max(0, Math.min(cur.options.length - 1, cur.selectedIndex + d)); cur.dispatchEvent(new Event('change', { bubbles: true })); return true; } return false; };
+setInterval(() => {
+  const p = pad(); if (!p) return; const open = UI.anyOpen && UI.anyOpen();
+  const b = i => p.buttons[i] && p.buttons[i].pressed ? 1 : 0, ax = p.axes[0] || 0, ay = p.axes[1] || 0, now = performance.now();
+  const st = { u: b(12) || ay < -0.6, d: b(13) || ay > 0.6, l: b(14) || ax < -0.6, r: b(15) || ax > 0.6, a: b(0), b: b(1), s: b(9) };
+  if (!open) { if (cur) { setFocus(null); } prev = st; if (document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName)) document.activeElement.blur(); return; }
+  if (st.a || st.b || st.s || st.u || st.d || st.l || st.r) In.setDev('pad');
+  const dir = st.u ? [0, -1] : st.d ? [0, 1] : st.l ? [-1, 0] : st.r ? [1, 0] : null, was = prev.u || prev.d || prev.l || prev.r;
+  if (dir && (!was || now - rep > (was ? 140 : 420) && now - last > 0)) { if (!was) rep = now + 280; else rep = now; if (dir[1] === 0 && adjust(dir[0])) { /* slider / select adjusted */ } else move(dir[0], dir[1]); }
+  if (!dir) rep = 0;
+  if (st.a && !prev.a) { const L = items(); if (!cur || !L.includes(cur)) setFocus(L[0]); else press(cur); }
+  if ((st.b && !prev.b) || (st.s && !prev.s)) { if (document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName)) document.activeElement.blur(); else { const bk = UI.stack[UI.stack.length - 1] && UI.stack[UI.stack.length - 1].root.querySelector('[data-back]'); if (bk && vis(bk)) bk.click(); else UI.closeTop(); } cur = null; }
+  prev = st; last = now;
+}, 16);
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* ==== 90_boot.js ==== */
