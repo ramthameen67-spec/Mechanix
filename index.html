@@ -3987,8 +3987,37 @@ function rayCells(o, d) {            // o,d in craft metres -> {n, cell, norm} o
   }
   return null;
 }
+/* hit the triangles you can see, not the grid box around them */
+function rayMesh(o, d) {
+  let best = null; const P = B.craft.parts;
+  for (let n = 0; n < P.length; n++) {
+    const pl = P[n], def = MX.PART_BY_ID[pl.t]; if (!def) continue;
+    const dm = C.dims(def.size, pl.r), lo = [pl.x, pl.y, pl.z]; let t0 = 0, t1 = best ? best.t : 1e9;
+    for (let i = 0; i < 3; i++) { const inv = 1 / (d[i] || 1e-9); let a = ((lo[i] - 1) * U - o[i]) * inv, b = ((lo[i] + dm[i] + 1) * U - o[i]) * inv; if (a > b) { const q = a; a = b; b = q; } t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
+    if (t0 > t1) continue;
+    const M = C.matrix(def, pl);
+    for (const m of [MX.partMesh(def), ...MX.partMoving(def).map(q => q.mesh)]) {
+      const p = m.pos, at = k => { const x = p[k], y = p[k + 1], z = p[k + 2]; return [M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[2] * x + M[6] * y + M[10] * z + M[14]]; };
+      for (let v = 0; v + 2 < m.count; v += 3) {
+        const a = at(v * 3), e1 = V.sub(at(v * 3 + 3), a), e2 = V.sub(at(v * 3 + 6), a);
+        const h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]], det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2]; if (Math.abs(det) < 1e-10) continue;
+        const w = V.sub(o, a), u = (w[0] * h[0] + w[1] * h[1] + w[2] * h[2]) / det; if (u < 0 || u > 1) continue;
+        const q = [w[1] * e1[2] - w[2] * e1[1], w[2] * e1[0] - w[0] * e1[2], w[0] * e1[1] - w[1] * e1[0]], k = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det; if (k < 0 || u + k > 1) continue;
+        const t = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det; if (t > 0 && (!best || t < best.t)) best = { t, n, e1, e2 };
+      }
+    }
+  }
+  if (!best) return null;
+  const { t, n, e1, e2 } = best, nv = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+  const a = [0, 1, 2].reduce((m, i) => Math.abs(nv[i]) > Math.abs(nv[m]) ? i : m, 0), norm = [0, 0, 0]; norm[a] = d[a] > 0 ? -1 : 1;
+  const pt = [0, 1, 2].map(i => o[i] + d[i] * t);
+  let cell = null, bd = 1e9; for (const c of B.grid.cellCache[n]) { const q = [c.x, c.y, c.z]; let s = 0; for (let i = 0; i < 3; i++) s += ((q[i] + 0.5) * U - pt[i]) ** 2; if (s < bd) { bd = s; cell = q; } }
+  while (B.grid.at(cell[0] + norm[0], cell[1] + norm[1], cell[2] + norm[2]) === n) cell[a] += norm[a];
+  return { n, cell, norm, pt };
+}
 B.pickRay = function (sx, sy) {
-  const R = Game().R, ray = R.ray(sx, sy), o = V.sub(ray.o, B.org), d = ray.d, hit = rayCells(o, d);
+  const R = Game().R, ray = R.ray(sx, sy), o = V.sub(ray.o, B.org), d = ray.d, exact = rayMesh(o, d); if (exact) return exact;
+  const hit = rayCells(o, d);   // near miss: fall back to the grid so thin parts stay easy to tap
   if (hit) { const pt = (() => { const c = hit.cell, nn = hit.norm; let ax = nn[0] ? 0 : nn[1] ? 1 : 2; const plane = (c[ax] + (nn[ax] > 0 ? 1 : 0)) * U, t = (plane - o[ax]) / d[ax]; return [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]; })(); hit.pt = pt; return hit; }
   if (!B.craft.parts.length && Math.abs(d[1]) > 1e-4) { const t = (0 - o[1]) / d[1]; if (t > 0 && t < 200) { const pt = [o[0] + d[0] * t, 0, o[2] + d[2] * t]; return { n: -1, cell: [Math.floor(pt[0] / U), -1, Math.floor(pt[2] / U)], norm: [0, 1, 0], pt, floor: true }; } }
   return null;
@@ -4088,6 +4117,17 @@ B.move = function (sx, sy) {
   for (const q of move) P[q[0]] = q[1];
   B.last = move[0][1]; B.commit();
 };
+B.turn = function (axis) {
+  if (B.pin) { const pl = Object.assign({}, B.pin.pl, { r: C.rotAbout(B.pin.pl.r, axis, 1) }), free = B.grid.canPlace(pl), ok = free && B.connects(B.pin.def, pl) && B.craft.parts.length < Pg.cap(); B.r = pl.r; B.setPin({ pl, def: B.pin.def, ok, why: ok ? '' : free ? 'Not connected' : 'Blocked' }); return; }
+  const P = B.craft.parts, n = B.selPart >= 0 ? B.selPart : P.indexOf(B.last);
+  if (n < 0) { B.rotate(axis); MX.UI.toast('Next part rotated', '', 900); return; }
+  const old = P[n], turned = Object.assign({}, old, { r: C.rotAbout(old.r, axis, 1) }), move = [[n, turned]];
+  if (B.mirror) { const m = C.mirror(old, B.mx), k = m ? B.grid.at(m.x, m.y, m.z) : -1; if (k >= 0 && k !== n && P[k].t === old.t) { const t = C.mirror(turned, B.mx); t.c = P[k].c; move.push([k, t]); } }
+  const g2 = new C.Grid({ parts: P.filter((_, i) => !move.some(q => q[0] === i)) });
+  for (const q of move) { if (!g2.canPlace(q[1])) { MX.UI.toast('No room to rotate', 'bad', 1100); return; } g2.add(q[1]); }
+  for (const q of move) P[q[0]] = q[1];
+  B.last = turned; B.commit();
+};
 B.showPad = function (on) {
   let el = document.getElementById('nudgePad'); if (el) el.remove(); if (!on) return;
   el = document.createElement('div'); el.id = 'nudgePad';
@@ -4096,6 +4136,11 @@ B.showPad = function (on) {
     const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', 'Move ' + name);
     b.style.cssText = 'grid-column:' + col + ';grid-row:' + row + ';border:1px solid #8cf;border-radius:10px;background:rgba(20,60,110,.82);color:#fff;font-size:20px';
     b.addEventListener('click', () => B.move(x, y)); el.appendChild(b);
+  }
+  for (const [t, axis, col, name] of [['⟳', 'y', 1, 'Spin part'], ['⤵', 'x', 3, 'Tilt part']]) {
+    const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-label', name);
+    b.style.cssText = 'grid-column:' + col + ';grid-row:1;border:1px solid #fc6;border-radius:10px;background:rgba(90,60,10,.85);color:#fff;font-size:22px';
+    b.addEventListener('click', () => B.turn(axis)); el.appendChild(b);
   }
   document.body.appendChild(el);
 };
