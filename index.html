@@ -1961,7 +1961,7 @@ C.compile = function (craft, opt) {
       const x = c.x + DIRS[q][0], y = c.y + DIRS[q][1], z = c.z + DIRS[q][2], o = grid.at(x, y, z);
       if (dragK && (o < 0 || P[o].stray)) drag[q] += U * U * p.def.cd * (p.kind === 'wheel' ? 0.4 : 1);
     }
-    const hull = p.def.hull; if (hull === 'none') continue;
+    const hull = p.def.kind === 'wing' ? 'box' : p.def.hull; if (hull === 'none') continue;
     const boxes = Array.isArray(hull) ? hull.map(b => { const a = pt(p, [b[0], b[1], b[2]]), bq = pt(p, [b[3], b[4], b[5]]); return [Math.min(a[0], bq[0]), Math.min(a[1], bq[1]), Math.min(a[2], bq[2]), Math.max(a[0], bq[0]), Math.max(a[1], bq[1]), Math.max(a[2], bq[2])]; }) : [p.box];
     for (const b of boxes) {
       const nx = Math.max(1, Math.ceil((b[3] - b[0]) / 1.0)), ny = Math.max(1, Math.ceil((b[4] - b[1]) / 1.0)), nz = Math.max(1, Math.ceil((b[5] - b[2]) / 1.0));
@@ -1976,7 +1976,7 @@ C.compile = function (craft, opt) {
   }
   model.bounds = { min: mn, max: mxv }; model.radius = Math.hypot(mxv[0] - mn[0], mxv[1] - mn[1], mxv[2] - mn[2]) / 2 + 0.5;
   model.drag = drag.map(v => Math.max(0.05, v * 0.6));
-  let hp = [...samples.values()]; if (hp.length > 600) { const st = hp.length / 600; hp = Array.from({ length: 600 }, (_, i) => hp[Math.floor(i * st)]); }
+  let hp = [...samples.values()]; if (hp.length > 1600) { const st = hp.length / 1600; hp = Array.from({ length: 1600 }, (_, i) => hp[Math.floor(i * st)]); }
   model.hull = { pts: new Float32Array(hp.flatMap(h => [h[0], h[1], h[2]])), g: Uint8Array.from(hp.map(h => h[3])), n: hp.length };
 
   /* ----- subsystems ----- */
@@ -7159,18 +7159,21 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
   const maps = grid('CHOOSE AREA');
   const keys = grid('PC KEYS (tap one, then press the new key)');
   for (const [name, def] of ACT) { const label = () => name + ': ' + (binds[name] || def).replace(/^Key|^Digit/, ''); btn(keys, label(), b => { b.textContent = name + ': press a key'; waiting = [name, () => { b.textContent = label(); }]; }); }
-  const adds = grid('ADD A SCREEN BUTTON (drag ✥ to move it)');
+  let icon = '🚀';
+  const icons = grid('1. PICK AN ICON');
+  for (const i of ['🚀', '🔥', '⚙️', '🔄', '⬆️', '⬇️', '⬅️', '➡️', '💥', '🎯', '🛞', '✈️', '🚁', '🦾', '💡', '🛑']) { const b = btn(icons, i, () => { icon = i; for (const o of icons.children) o.style.background = o === b ? '#5b3fe0' : ''; }); b.style.fontSize = '20px'; if (i === icon) b.style.background = '#5b3fe0'; }
+  const adds = grid('2. PICK WHAT IT CONTROLS (drag ✥ to move it)');
   const pads = el('div', '');
   const drawPads = () => { pads.textContent = ''; custom.forEach((c, i) => {
     const box = el('div', 'position:fixed;z-index:31;display:flex;gap:2px;left:' + c.x + 'px;top:' + c.y + 'px', pads), code = ACT.find(a => a[0] === c.a)[1];
-    const hold = btn(box, c.a); hold.style.height = '52px';
+    const hold = btn(box, c.i || c.a); hold.style.cssText += ';height:56px;min-width:56px;border-radius:50%;font-size:' + (c.i ? 26 : 12) + 'px'; hold.setAttribute('aria-label', c.a); hold.title = c.a;
     hold.addEventListener('pointerdown', e => { e.preventDefault(); hold.setPointerCapture(e.pointerId); send('keydown', code); });
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) hold.addEventListener(t, () => send('keyup', code));
     const mv = btn(box, '✥'); mv.addEventListener('pointerdown', e => { e.preventDefault(); mv.setPointerCapture(e.pointerId); });
     mv.addEventListener('pointermove', e => { if (!mv.hasPointerCapture(e.pointerId)) return; c.x = Math.max(0, Math.min(innerWidth - 90, e.clientX - box.offsetWidth + 16)); c.y = Math.max(0, Math.min(innerHeight - 56, e.clientY - 26)); box.style.left = c.x + 'px'; box.style.top = c.y + 'px'; save('mxPads', custom); });
     btn(box, '✕', () => { custom.splice(i, 1); save('mxPads', custom); drawPads(); }).style.height = '24px';
   }); };
-  for (const [name] of ACT) btn(adds, '+ ' + name, () => { custom.push({ a: name, x: 130 + custom.length % 4 * 110, y: innerHeight * .6 }); save('mxPads', custom); drawPads(); shown = false; });
+  for (const [name] of ACT) btn(adds, '+ ' + name, () => { custom.push({ a: name, i: icon, x: 130 + custom.length % 4 * 110, y: innerHeight * .45 }); save('mxPads', custom); drawPads(); shown = false; });
   drawPads();
   let listed = false;
   const listMaps = () => { if (listed || !MX.Game.W) return; listed = true; for (const k in MX.Game.W.spawns) btn(maps, MX.Game.W.spawns[k].name, () => { const G = MX.Game; if (!G.me) return; G.me.spawn = G.W.spawns[k]; G.respawn(); shown = false; }); };
@@ -7211,5 +7214,173 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
   })();
   document.body.appendChild(pads);
 })();
+</script>
+<script>
+/* keep Workshop cards full size however many builds there are */
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: ':has(> .bc2){grid-auto-rows:max-content!important;align-content:start!important}.bc2{min-height:150px;flex:none}' }));
+/* hover pads, weapons, more wings + engines, breakable parts, new machines */
+(() => {
+  const MX = window.MX; if (!MX || !MX.def) return;
+  const C = MX.Craft, U = MX.U, ID = MX.PART_BY_ID;
+  const part = s => { try { MX.def(s); } catch (e) { console.warn(e.message); } };
+  part({ id: 'hover_pad', n: 'Hover Pad', cat: 'flight', grp: 'Hover', size: [2, 1, 2], mass: 6, desc: 'Put under your build. Arrow up / down changes height.', mesh: (g, W, H, D) => { g.slot(1).box(0, H * .55, 0, W, H, D); g.slot(2).cyl(W / 2, H * .35, D / 2, W * .46, H * .4, 'y', 24); g.slot(3).torus(W / 2, H * .14, D / 2, W * .36, H * .09, 'y', 28, 8); g.slot(3).torus(W / 2, H * .14, D / 2, W * .18, H * .06, 'y', 20, 8); } });
+  for (const [id, n, r, desc] of [['wpn_cannon', 'Heavy Cannon', .2, 'Fires explosive shells.'], ['wpn_laser', 'Laser Cannon', .11, 'Instant beam.'], ['wpn_rocket', 'Rocket Pod', .27, 'Fires fast rockets.'], ['wpn_mini', 'Minigun', .09, 'Rapid fire.']])
+    part({ id, n, cat: 'gadgets', grp: 'Weapons', size: [1, 1, 2], mass: 8, desc, mesh: (g, W, H, D) => { g.slot(1).box(W * .1, 0, 0, W * .9, H * .35, D * .6); g.slot(0).box(W * .2, H * .3, 0, W * .8, H * .8, D * .5); g.slot(2).cyl(W / 2, H * .55, D * .7, W * r, D * .6, 'z', 16); g.slot(3).torus(W / 2, H * .55, D * .98, W * r, .035, 'z', 16, 6); } });
+  const clone = (base, id, n, size, k) => { const b = ID[base]; if (!b) return; const s = {}; for (const key in b) if (key[0] !== '_') s[key] = b[key]; Object.assign(s, { id, n, size, mass: b.mass * k, p: Object.assign({}, b.p), lvl: 0 }); delete s.hp; delete s.W; if (!/wing/.test(base)) for (const key of ['power', 'torque', 'thrust', 'hp']) if (s.p[key]) s.p[key] *= k; part(s); };
+  clone('wing_mod', 'wing_long', 'Long Glider Wing', [10, 1, 3], 1.5); clone('wing_mod', 'wing_delta', 'Delta Wing', [7, 1, 8], 2); clone('wing_mod', 'wing_stub', 'Stub Wing', [3, 1, 2], .5); clone('wing_mod', 'wing_giant', 'Giant Cargo Wing', [12, 1, 6], 3);
+  const eng = MX.PARTS.filter(d => d.cat === 'engines').slice(0, 6);
+  eng.forEach(d => { clone(d.id, d.id + '_xl', d.n + ' XL', d.size.map(v => v + 1), 2); clone(d.id, d.id + '_mini', d.n + ' Mini', d.size.map(v => Math.max(1, v - 1)), .6); });
+  /* brand new machines */
+  const P = MX.Prefabs;
+  const machine = (id, name, w, len, colors, extras) => P && P.push({ id, name, type: 'hover', lvl: 0, desc: name + ': hovering machine with weapons.', look: {}, make: () => {
+    const k = C.blank(name), g = new C.Grid(k); k.colors = colors; const add = (t, x, y, z) => { const q = { t, x, y, z, r: 0, f: 0, c: 0 }; if (ID[t] && g.canPlace(q)) g.add(q); };
+    for (let x = 0; x < w; x += 2) for (let z = 0; z < len; z += 2) { add('blk_2x2', x, 1, z); if (z === 0 || z >= len - 2) add('hover_pad', x, 0, z); }
+    add('seat_car', (w >> 1) - 1, 2, len >> 1); extras(add, w, len); return k; } });
+  const guns = t => (add, w, len) => { add(t, 0, 2, len - 2); add(t, w - 1, 2, len - 2); };
+  const col = (p, s, a) => ({ p, s, a });
+  machine('hv_speeder', 'Star Speeder', 4, 8, col('#2ee6ff', '#10203a', '#fff14a'), guns('wpn_laser'));
+  machine('hv_tank', 'Hover Tank', 6, 10, col('#5d7a3a', '#1d2416', '#ffb02e'), (a, w, l) => { guns('wpn_cannon')(a, w, l); a('wpn_cannon', 2, 2, l - 2); });
+  machine('hv_gunship', 'Sky Gunship', 4, 12, col('#8b1e2d', '#14161c', '#ffffff'), (a, w, l) => { guns('wpn_mini')(a, w, l); guns('wpn_rocket')(a, w, l - 4); });
+  machine('hv_barge', 'Cloud Barge', 8, 12, col('#e9c46a', '#264653', '#e76f51'), guns('wpn_cannon'));
+  machine('hv_rocket', 'Rocket Sled', 4, 10, col('#ff5d2e', '#22252d', '#ffd23f'), guns('wpn_rocket'));
+  machine('hv_ufo', 'Saucer Scout', 6, 6, col('#b9a7ff', '#2a1f55', '#66ffcc'), guns('wpn_laser'));
+  if (P) P.sort((a, b) => /^hv_/.test(b.id) - /^hv_/.test(a.id));   // newest machines first
+  if (!MX.Vehicle) return;
+  /* driving: hover + impacts */
+  const keys = (() => { try { return JSON.parse(localStorage.getItem('mxHover')) || {}; } catch (_) { return {}; } })();
+  const K = Object.assign({ up: 'ArrowUp', down: 'ArrowDown', fire: 'KeyY' }, keys), held = {};
+  let hit = 0, broken = null, fireT = 0; const shots = [];
+  const rot = (q, a) => { const [x, y, z, w] = q, t = [2 * (y * a[2] - z * a[1]), 2 * (z * a[0] - x * a[2]), 2 * (x * a[1] - y * a[0])]; return [a[0] + w * t[0] + y * t[2] - z * t[1], a[1] + w * t[1] + z * t[0] - x * t[2], a[2] + w * t[2] + x * t[1] - y * t[0]]; };
+  const has = (v, id) => !!MX.Game.me && MX.Game.me.veh === v && MX.Game.me.craft.parts.filter(q => q.t === id).length;
+  const base = MX.Vehicle.prototype.update;
+  MX.Vehicle.prototype.update = function (dt, inp, env) {
+    const me = MX.Game.me, mine = me && me.veh === this, bx = this.v[0], bz = this.v[2];
+    const r = base.apply(this, arguments);
+    if (!mine) return r;
+    hit = hit * .8 + Math.hypot(this.v[0] - bx, this.v[2] - bz);
+    if (has(this, 'hover_pad')) {
+      if (this.hh == null) this.hh = 2;
+      this.hh = Math.max(1, Math.min(60, this.hh + ((held.up ? 1 : 0) - (held.down ? 1 : 0)) * 9 * dt));
+      const W = env.world, o = [0, 0, 0]; let d = null; for (let n = 0; n <= this.hh + 6; n += .5) if (W.collide(this.x[0], this.x[1] - n - 1, this.x[2], o) > 0) { d = n; break; }
+      if (d != null) this.alt = this.x[1] + this.hh - d; else if (this.alt == null) this.alt = this.x[1];
+      if (held.up || held.down) this.alt += ((held.up ? 1 : 0) - (held.down ? 1 : 0)) * 9 * dt;
+      const want = Math.max(-7, Math.min(7, (this.alt - this.x[1]) * 2.5)); this.v[1] += (want - this.v[1]) * Math.min(1, dt * 6) + 9.8 * dt;
+      const f = rot(this.q, [0, 0, 1]), up = rot(this.q, [0, 1, 0]), thr = (inp && inp.thr) || 0, str = (inp && inp.str) || 0;
+      for (const i of [0, 2]) this.v[i] = this.v[i] * (1 - dt * .7) + f[i] * thr * 22 * dt;
+      this.w[0] = this.w[0] * (1 - dt * 5) - up[2] * 10 * dt; this.w[2] = this.w[2] * (1 - dt * 5) + up[0] * 10 * dt; this.w[1] += (-str * 1.6 - this.w[1]) * Math.min(1, dt * 5);
+    }
+    return r;
+  };
+  const respawnAs = craft => { const G = MX.Game, v = G.me.veh, x = Array.from(v.x), q = Array.from(v.q), type = G.me.spawn; if (!G.spawnPlayer(craft, { at: type })) return; const n = G.me.veh; for (let i = 0; i < 3; i++) { n.x[i] = x[i]; n.v[i] = 0; n.w[i] = 0; } n.x[1] += .5; for (let i = 0; i < 4; i++) n.q[i] = q[i]; };
+  const smash = () => {
+    const G = MX.Game, k = G.me.craft, copy = () => JSON.parse(JSON.stringify(k)); if (!broken) broken = { orig: copy() };
+    const c = copy(), order = c.parts.map((q, i) => [i, Math.hypot(q.x, q.z - 2) + Math.random() * 6]).sort((a, b) => b[1] - a[1]);
+    const gone = new Set(order.filter(([i]) => !/seat|engine|eng_|hover|wheel/.test(c.parts[i].t)).slice(0, 1 + Math.floor(Math.random() * 3)).map(o => o[0])); if (!gone.size) return;
+    const at = Array.from(G.me.veh.x); c.parts = c.parts.filter((_, i) => !gone.has(i)); respawnAs(c);
+    if (MX.FX) for (let i = 0; i < 40; i++) MX.FX.chip(at.slice(), [Math.random() * 14 - 7, Math.random() * 9, Math.random() * 14 - 7], .28, i % 3 ? [.7, .15, .12] : [.2, .2, .22], 1.3, 0);
+    MX.UI.toast(gone.size + ' part(s) broke off. R or 🔧 to repair', 'bad', 2200);
+  };
+  const repair = () => { if (!broken || MX.Game.state !== 'drive' || !MX.Game.me) return false; const k = broken.orig; broken = null; respawnAs(k); MX.UI.toast('Repaired', '', 1200); return true; };
+  const boom = (p, n, c, sp) => { if (MX.FX) for (let i = 0; i < n; i++) MX.FX.chip(p.slice(), [(Math.random() - .5) * sp, Math.random() * sp * .7, (Math.random() - .5) * sp], .3, c, .8, 1); };
+  const fire = only => {
+    const G = MX.Game, v = G.me && G.me.veh; if (!v) return false; const guns = only ? [only] : ['wpn_cannon', 'wpn_laser', 'wpn_rocket', 'wpn_mini'].filter(t => has(v, t)); if (!guns.length) return false;
+    const f = rot(v.q, [0, 0, 1]), at = [v.x[0] + f[0] * 3, v.x[1] + .8, v.x[2] + f[2] * 3];
+    for (const g of guns) {
+      if (g === 'wpn_laser') { const o = [0, 0, 0]; for (let d = 0; d < 90; d += 1.2) { const q = [at[0] + f[0] * d, at[1] + f[1] * d, at[2] + f[2] * d]; MX.FX.chip(q, [0, 0, 0], .16, [1, .1, .3], .18, 1); if (G.W.collide(q[0], q[1], q[2], o) > 0) { boom(q, 20, [1, .4, .5], 9); break; } } }
+      else { const sp = g === 'wpn_cannon' ? 60 : g === 'wpn_rocket' ? 45 : 90; shots.push({ p: at.slice(), v: [f[0] * sp + (g === 'wpn_mini' ? Math.random() * 4 - 2 : 0), f[1] * sp + (g === 'wpn_cannon' ? 6 : 0), f[2] * sp], t: 2.5, g }); if (g === 'wpn_cannon') { v.v[0] -= f[0] * 1.5; v.v[2] -= f[2] * 1.5; boom(at, 10, [1, .7, .2], 5); } }
+    }
+    return true;
+  };
+  window.addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA/.test(e.target.tagName) || MX.Game.state !== 'drive') return;
+    if (e.code === 'KeyR' && repair()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    for (const a in K) if (K[a] === e.code) held[a] = true;
+  }, true);
+  window.addEventListener('keyup', e => { for (const a in K) if (K[a] === e.code) held[a] = false; }, true);
+  const bar = document.createElement('div'); bar.style.cssText = 'position:fixed;right:110px;bottom:118px;z-index:30;display:flex;gap:6px'; document.body.appendChild(bar);
+  const btn = (label, down, up) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'min-width:46px;height:46px;border-radius:50%;border:2px solid #fff;background:rgba(20,40,80,.85);color:#fff;font:700 18px system-ui;touch-action:none;user-select:none'; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); down(); }); if (up) for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, up); bar.appendChild(b); return b; };
+  const bu = btn('▲', () => held.up = true, () => held.up = false), bd = btn('▼', () => held.down = true, () => held.down = false), bf = btn('💥', () => held.fire = true, () => held.fire = false), br = btn('🔧', repair);
+  let wait = null; const bk = btn('⌨', () => { const order = ['up', 'down', 'fire']; let i = 0; const ask = () => { if (i >= 3) return MX.UI.toast('Keys saved', '', 1200); MX.UI.toast('Press a key for ' + order[i], '', 4000); wait = code => { K[order[i++]] = code; try { localStorage.setItem('mxHover', JSON.stringify(K)); } catch (_) {} ask(); }; }; ask(); });
+  window.addEventListener('keydown', e => { if (!wait) return; e.preventDefault(); e.stopImmediatePropagation(); const w = wait; wait = null; w(e.code); }, true);
+  let last = performance.now(), padFix = false;
+  (function tick(now) {
+    requestAnimationFrame(tick); const dt = Math.min(.05, ((now || 0) - last) / 1000 || 0); last = now || last;
+    const G = MX.Game, on = G.state === 'drive' && !MX.UI.anyOpen() && G.me && !G.foot, v = on ? G.me.veh : null;
+    bar.style.display = on ? 'flex' : 'none'; if (G.state !== 'drive') { broken = null; shots.length = 0; }
+    if (!v) return;
+    const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
+    if (pad) { const on12 = pad.buttons[12] && pad.buttons[12].pressed, on13 = pad.buttons[13] && pad.buttons[13].pressed, on11 = pad.buttons[11] && pad.buttons[11].pressed, on10 = pad.buttons[10] && pad.buttons[10].pressed; if (on12 || on13 || on11 || on10 || padFix) { held.up = on12; held.down = on13; held.fire = on11; if (on10) repair(); padFix = on12 || on13 || on11 || on10; } }
+    const hov = has(v, 'hover_pad'), armed = ['wpn_cannon', 'wpn_laser', 'wpn_rocket', 'wpn_mini'].some(t => has(v, t));
+    bu.style.display = bd.style.display = hov ? '' : 'none'; bf.style.display = armed ? '' : 'none'; br.style.display = broken ? '' : 'none'; bk.style.display = hov || armed ? '' : 'none';
+    if ((fireT -= dt) <= 0 && held.fire && fire()) fireT = has(v, 'wpn_mini') ? .12 : .55;
+    const o = [0, 0, 0];
+    for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i]; s.t -= dt; if (s.g === 'wpn_cannon') s.v[1] -= 9.8 * dt; for (let a = 0; a < 3; a++) s.p[a] += s.v[a] * dt; MX.FX.chip(s.p.slice(), [0, 0, 0], s.g === 'wpn_mini' ? .12 : .3, s.g === 'wpn_rocket' ? [1, .6, .1] : s.g === 'wpn_mini' ? [1, .95, .4] : [.12, .12, .14], .12, 1); if (s.t <= 0 || G.W.collide(s.p[0], s.p[1], s.p[2], o) > 0) { if (s.g !== 'wpn_mini') boom(s.p, 45, [1, .5, .08], 16); else boom(s.p, 5, [1, .9, .4], 6); shots.splice(i, 1); } }
+    if (hit > 9) { hit = 0; setTimeout(() => { if (MX.Game.state === 'drive' && MX.Game.me) smash(); }, 0); }
+  })();
+  window.MXHover = { held, smash, repair, fire };
+})();
+</script>
+<script>
+/* a key or icon for each part, listed beside the build */
+(() => {
+  const MX = window.MX; if (!MX || !MX.Vehicle) return;
+  const el = (tag, css, par, text) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; (par || document.body).appendChild(e); return e; };
+  const css = 'min-height:34px;padding:4px 10px;border-radius:10px;border:1px solid #9fd0ff;background:rgba(12,28,56,.94);color:#fff;font:700 12px system-ui,sans-serif;touch-action:none;user-select:none';
+  const btn = (par, label, fn) => { const b = el('button', css, par, label); b.addEventListener('click', () => { b.blur(); fn(b); }); return b; };
+  const held = {}, sig = MX.Vehicle.prototype.sig;
+  MX.Vehicle.prototype.sig = function (ch) { return typeof ch === 'string' && ch.startsWith('k:') ? (held[ch.slice(2)] ? 1 : 0) : sig.apply(this, arguments); };
+  const name = k => k.startsWith('icon:') ? k.slice(5) : k.replace(/^Key|^Digit/, '');
+  const bindOf = q => q.s && typeof q.s.ch === 'string' && q.s.ch.startsWith('k:') ? q.s.ch.slice(2) : null;
+  const can = q => /^wpn_/.test(q.t) || /"ch"/.test(JSON.stringify(MX.PART_BY_ID[q.t]));
+  const set = (i, key) => { const B = MX.Builder, q = B.craft.parts[i]; if (!q) return; q.s = Object.assign({}, q.s); if (key) q.s.ch = 'k:' + key; else delete q.s.ch; B.commit(); B.selPart = i; sigList = ''; };
+  const box = el('div', 'position:fixed;z-index:31;top:64px;left:270px;max-width:230px;max-height:45vh;overflow:auto;display:none;flex-direction:column;gap:4px');
+  let waiting = null, sigList = '';
+  window.addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (waiting != null) { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape') set(waiting, e.code); waiting = null; sigList = ''; return; }
+    const G = MX.Game; if (G.state === 'drive' && G.me && G.me.craft.parts.some(q => bindOf(q) === e.code)) { held[e.code] = true; e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  window.addEventListener('keyup', e => { held[e.code] = false; }, true);
+  window.addEventListener('blur', () => { for (const k in held) held[k] = false; });
+  const render = () => {
+    const B = MX.Builder, parts = B.craft.parts, i = B.selPart, q = parts[i];
+    const next = [i, waiting, q && q.t, q && q.s && q.s.range, window.innerWidth < 760, ...parts.map((p, n) => bindOf(p) ? n + bindOf(p) : '')].join();
+    if (next === sigList) return; sigList = next; box.textContent = '';
+    if (q && can(q)) {
+      const who = MX.PART_BY_ID[q.t].n;
+      btn(box, waiting === i ? 'Press a key for ' + who + '…' : '⌨ Set PC key: ' + who, () => { waiting = i; sigList = ''; });
+      const row = el('div', 'display:flex;flex-wrap:wrap;gap:3px;padding:4px;border-radius:10px;background:rgba(12,28,56,.94)', box);
+      el('div', 'width:100%;color:#fff;font:700 11px system-ui', row, 'or a mobile icon:');
+      for (const ic of ['🚀', '🔥', '💥', '🔄', '⬆️', '⬇️', '🎯', '💡', '🦾', '⚙️']) btn(row, ic, () => set(i, 'icon:' + ic));
+    } else if (q) el('div', css, box, MX.PART_BY_ID[q.t].n + ' has nothing to control');
+    const jp = q && MX.PART_BY_ID[q.t].p;
+    if (jp && Array.isArray(jp.range) && Math.abs(jp.range[1]) < 7) {
+      const slide = jp.type === 'slider', cur = (q.s && q.s.range) || jp.range;
+      const row = el('div', 'display:flex;flex-wrap:wrap;gap:3px;padding:4px;border-radius:10px;background:rgba(12,28,56,.94)', box);
+      el('div', 'width:100%;color:#fff;font:700 11px system-ui', row, slide ? 'Piston moves: ' + (+cur[1]).toFixed(2) + ' m' : 'Hinge angle: ' + Math.round(cur[1] * 180 / Math.PI) + '°');
+      for (const n of slide ? [0.5, 1, 1.5, 2, 3, 4] : [15, 30, 45, 60, 90, 135, 180]) btn(row, n + (slide ? ' m' : '°'), () => { const v = slide ? n : n * Math.PI / 180; q.s = Object.assign({}, q.s, { range: [jp.range[0] < 0 ? -v : 0, v] }); B.commit(); B.selPart = i; sigList = ''; });
+    }
+    const all = parts.map((p, n) => [p, n, bindOf(p)]).filter(a => a[2]);
+    el('div', css, box, all.length ? 'KEYBINDS ON THIS BUILD' : 'No part keybinds yet. Tap a part.');
+    for (const [p, n, k] of all) btn(box, name(k) + ' → ' + MX.PART_BY_ID[p.t].n + '  ✕', () => set(n, null));
+  };
+  const pads = el('div', 'position:fixed;right:12px;top:42%;z-index:30;display:none;flex-direction:column;gap:6px');
+  let padSig = '';
+  const gunT = {};
+  (function tick() {
+    requestAnimationFrame(tick); const G = MX.Game, free = !MX.UI.anyOpen();
+    const build = G.state === 'build' && free; box.style.display = build ? 'flex' : 'none'; if (build) { render(); const pl = document.getElementById('pal'), r = pl && pl.getBoundingClientRect(); box.style.left = (r && r.width ? r.right + 8 : 10) + 'px'; } else waiting = null;
+    const drive = G.state === 'drive' && free && G.me && !G.foot; pads.style.display = drive ? 'flex' : 'none';
+    if (!drive) { if (G.state !== 'drive') for (const k in held) held[k] = false; return; }
+    const parts = G.me.craft.parts, icons = [...new Set(parts.map(bindOf).filter(k => k && k.startsWith('icon:')))];
+    if (icons.join() !== padSig) { padSig = icons.join(); pads.textContent = ''; for (const k of icons) { const b = btn(pads, name(k), () => {}); b.style.cssText += ';width:52px;height:52px;border-radius:50%;font-size:24px'; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); held[k] = true; }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => { held[k] = false; }); } }
+    for (const q of parts) { const k = /^wpn_/.test(q.t) && bindOf(q); if (k && held[k] && window.MXHover && performance.now() > (gunT[q.t] || 0)) { MXHover.fire(q.t); gunT[q.t] = performance.now() + (q.t === 'wpn_mini' ? 120 : 550); } }
+  })();
+  window.MXKeys = { held, set };
+})();
+</script>
+<script>
+/* Play starts you with no vehicle: an empty build. Saved builds stay in My Builds. */
+(() => { const MX = window.MX; if (!MX || !MX.UI) return; MX.UI.acts.play = () => { if (MX.Audio) MX.Audio.unlockCtx(); MX.UI.closeAll(); MX.Builder.enter(MX.Craft.blank('My Machine'), { from: 'title' }); }; })();
 </script>
 </body></html>
