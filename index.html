@@ -2826,6 +2826,7 @@ Wd.create = function (T, opts) {
       else if (roll > 0.992) put('rock', x, h, z, 0.8 + rng() * 1.8, 0.9, 0.9, 0.9); else if (roll > 0.96 && dense < 0.3) put('bush', x, h, z, 0.6 + rng() * 0.8, 0.9 + rng() * 0.2, 1, 0.9);
     }
     W.decor = {}; for (const k in lists) W.decor[k] = Float32Array.from(lists[k]);
+    for (const [k, r, h] of [['pine', .75, 6], ['oak', .8, 5], ['palm', .5, 6], ['cactus', .45, 3], ['rock', .9, 1]]) { const l = lists[k]; for (let i = 0; i < l.length; i += 8) W.addCyl(l[i], l[i + 2], r * l[i + 4], l[i + 1] - 1, l[i + 1] + h * l[i + 4], null, k === 'rock'); }
   })();
   return W;
 };
@@ -6853,8 +6854,8 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
   btn('⤴ Jump', 'Jump').addEventListener('click', jump);
   btn('↺ Flip', 'Flip upright').addEventListener('click', flip);
   btn('🎨', 'Screen look').addEventListener('click', () => { look = (look + 1) % LOOKS.length; const c = document.getElementById('gl'); if (c) c.style.filter = LOOKS[look][1]; say(LOOKS[look][0]); });
-  window.addEventListener('keydown', e => { if (e.repeat || /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.code === 'KeyN') boost = true; if (e.code === 'KeyJ') jump(); if (e.code === 'KeyU') flip(); });
-  window.addEventListener('keyup', e => { if (e.code === 'KeyN') boost = false; });
+  window.addEventListener('keydown', e => { if (e.repeat || /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.code === 'KeyI') boost = true; if (e.code === 'KeyJ') jump(); if (e.code === 'KeyO') flip(); });
+  window.addEventListener('keyup', e => { if (e.code === 'KeyI') boost = false; });
   let last = performance.now(), air = 0, turn = 0, streak = [];
   const tick = now => {
     requestAnimationFrame(tick); const dt = Math.min(.1, (now - last) / 1000); last = now;
@@ -6922,5 +6923,293 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
   requestAnimationFrame(tick);
 })();
 </script>
+<script>
+/* themed workshop editions */
+(() => {
+  const MX = window.MX, P = MX && MX.Prefabs, C = MX && MX.Craft; if (!P) return;
+  const ED = [['night', 'Night', 'lighting', '#1b2250', '#0b0d14', '#3df0ff'], ['party', 'Party', 'decor', '#ff3ea5', '#4b1d8f', '#ffe45c'], ['desert', 'Desert', 'decor', '#c99a55', '#6b4a2b', '#f4e2b8'], ['arctic', 'Arctic', 'lighting', '#e8f2ff', '#4a6fa5', '#ff5a4d']];
+  const dress = (craft, cat, seed) => {
+    const small = MX.PARTS.filter(d => d.cat === cat && d.size.every(n => n === 1)); if (!small.length) return craft;
+    let added = 0; const base = craft.parts.slice(), loose = () => C.compile(craft).stray.length, start = loose();
+    for (let i = 0; i < base.length && added < 6; i++) {
+      const q = base[(i * 7 + seed) % base.length], d = C.dims(MX.PART_BY_ID[q.t].size, q.r), n = { t: small[(added + seed) % small.length].id, x: q.x, y: q.y + d[1], z: q.z, r: 0, f: 0, c: 0 };
+      if (!new C.Grid(craft).canPlace(n)) continue;
+      craft.parts.push(n); if (loose() > start) craft.parts.pop(); else added++;
+    }
+    return craft;
+  };
+  P.slice().forEach((base, i) => ED.forEach(([key, name, cat, p, s, a]) => P.push(Object.assign({}, base, {
+    id: base.id + '_' + key, name: base.name + ' · ' + name, desc: name + ' edition of the ' + base.name + '.',
+    make: () => { const k = base.make(); k.name = base.name + ' ' + name; k.colors = { p, s, a }; return dress(k, cat, i); }
+  }))));
+})();
+</script>
+<script>
+/* fun pack: coin rush, drift score, horn, moon gravity, colour trails, odometer */
+(() => {
+  const MX = window.MX; if (!MX) return;
+  const el = (tag, css, parent) => { const e = document.createElement(tag); e.style.cssText = css; (parent || document.body).appendChild(e); return e; };
+  const load = k => { try { return +localStorage.getItem(k) || 0; } catch (_) { return 0; } }, save = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+  const row = el('div', 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 154px);z-index:30;display:none;gap:6px;white-space:nowrap');
+  const info = el('div', 'position:fixed;left:0;right:0;bottom:118px;text-align:center;pointer-events:none;z-index:29;display:none;color:#fff;font:800 14px system-ui,sans-serif;text-shadow:0 2px 3px #000');
+  const css = 'height:36px;padding:0 10px;border-radius:10px;border:1px solid #ffd23f;background:rgba(50,35,5,.82);color:#fff;font:700 12px system-ui,sans-serif';
+  const btn = (label, fn, parent) => { const b = el('button', css, parent || row); b.textContent = label; b.addEventListener('click', () => { b.blur(); fn(b); }); return b; };
+  let open = false, game = null, moon = false, trail = 0, drift = 0, idle = 0, ac = null, tune = 0, odo = load('mxOdo'), bestDrift = load('mxDrift'), best = load('mxCoins'), saveT = 0;
+  const fun = btn('🎮 Fun', () => { open = !open; });
+  const drop = () => { if (game) for (const k of game.coins) k.e.remove(); game = null; };
+  btn('🪙 Coin rush', () => {
+    if (game) return drop(); const G = MX.Game, v = G.me && G.me.veh; if (!v) return; const coins = [];
+    for (let i = 0; i < 10; i++) { const h = i * 2.4, r = 22 + i * 7, e = el('div', 'position:fixed;left:0;top:0;pointer-events:none;z-index:5;font:800 12px system-ui;color:#fff;text-align:center;text-shadow:0 1px 3px #000;width:60px;margin:-20px 0 0 -30px'); coins.push({ x: v.x[0] + Math.sin(h) * r, z: v.x[2] + Math.cos(h) * r, e }); }
+    game = { coins, t: 60, got: 0 }; MX.UI.toast('Grab 10 coins in 60 seconds!', '', 2000);
+  });
+  btn('📯 Horn', () => {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
+    [[330, 330], [392, 523, 659], [523, 494, 440, 392, 523]][tune++ % 3].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .16; o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.09, t); g.gain.exponentialRampToValueAtTime(.001, t + .15); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + .16); });
+  });
+  btn('🌙 Moon off', b => { moon = !moon; b.textContent = moon ? '🌙 Moon on' : '🌙 Moon off'; });
+  const COL = [null, [1, .25, .2], [.2, .7, 1], 'rainbow'];
+  btn('✨ Trail off', b => { trail = (trail + 1) % 4; b.textContent = '✨ ' + ['Trail off', 'Red trail', 'Blue trail', 'Rainbow'][trail]; });
+  const host = el('div', 'position:fixed;left:10px;bottom:160px;z-index:30;display:none'); host.appendChild(fun);
+  let last = performance.now();
+  const tick = now => {
+    requestAnimationFrame(tick); const dt = Math.min(.1, (now - last) / 1000); last = now;
+    const G = MX.Game, v = G.state === 'drive' && !MX.UI.anyOpen() && !G.foot && G.me && !G.me.dead ? G.me.veh : null;
+    host.style.display = v ? 'block' : 'none'; row.style.display = v && open ? 'flex' : 'none'; info.style.display = v ? 'block' : 'none';
+    if (!v) { if (G.state !== 'drive') drop(); if (game) for (const k of game.coins) k.e.style.display = 'none'; return; }
+    const sp = Math.hypot(v.v[0], v.v[2]), ground = v.stats.ground > 0, [x, y, z, w] = v.q;
+    if (moon && !ground) v.v[1] += 6 * dt;
+    if (sp > .5) odo += sp * dt; if ((saveT += dt) > 3) { saveT = 0; save('mxOdo', Math.round(odo)); }
+    const side = Math.abs(v.v[0] * (1 - 2 * (y * y + z * z)) + v.v[1] * 2 * (x * y + w * z) + v.v[2] * 2 * (x * z - w * y));
+    if (ground && sp > 8 && side > 3) { drift += side * dt * 10; idle = 0; }
+    else if (drift && (idle += dt) > 1) { if (drift > bestDrift) { bestDrift = Math.round(drift); save('mxDrift', bestDrift); MX.UI.toast('New best drift: ' + bestDrift, '', 1800); } drift = 0; }
+    if (trail && sp > 3 && MX.FX) { const col = COL[trail] === 'rainbow' ? [0, 2.1, 4.2].map(o => .5 + .5 * Math.sin(now / 160 + o)) : COL[trail]; MX.FX.chip([v.x[0] - v.v[0] / sp * 2.6, v.x[1], v.x[2] - v.v[2] / sp * 2.6], [0, .6, 0], .22, col, .9, 1); }
+    let text = (drift > 5 ? 'DRIFT ' + Math.round(drift) + '  ·  ' : '') + 'Trip ' + (odo / 1000).toFixed(2) + ' km  ·  Best drift ' + bestDrift;
+    if (game) {
+      game.t -= dt; const R = G.R;
+      for (let i = game.coins.length - 1; i >= 0; i--) {
+        const k = game.coins[i], d = Math.hypot(k.x - v.x[0], k.z - v.x[2]);
+        if (d < 4) { k.e.remove(); game.coins.splice(i, 1); game.got++; continue; }
+        const q = R.project([k.x, v.x[1] + 1, k.z], [0, 0, 0]); k.e.style.display = q ? '' : 'none';
+        if (q) { k.e.style.transform = 'translate(' + q[0] * G.vw / R.w + 'px,' + q[1] * G.vh / R.h + 'px)'; k.e.innerHTML = '<span style="font-size:24px">🪙</span><br>' + Math.round(d) + ' m'; }
+      }
+      text = 'COINS ' + game.got + '/10  ·  ' + Math.ceil(game.t) + ' s  ·  Best ' + best;
+      if (game.t <= 0 || !game.coins.length) { if (game.got > best) { best = game.got; save('mxCoins', best); } MX.UI.toast((game.got === 10 ? 'You got them all! ' : 'Time! ') + game.got + '/10', '', 2500); drop(); }
+    }
+    info.textContent = text;
+  };
+  requestAnimationFrame(tick);
+  window.MXFun = { get game() { return game; } };
+})();
+</script>
+<script>
+/* more: delivery missions, crash damage, cruise control, underglow, balance point */
+(() => {
+  const MX = window.MX; if (!MX) return;
+  const el = (tag, css, par, text) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; (par || document.body).appendChild(e); return e; };
+  const rowCss = 'position:fixed;left:50%;transform:translateX(-50%);z-index:30;display:none;gap:6px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:92vw;';
+  const bcss = 'height:34px;padding:0 10px;border-radius:10px;border:1px solid rgba(255,255,255,.6);background:rgba(20,30,60,.8);color:#fff;font:700 12px system-ui,sans-serif';
+  const row = el('div', rowCss + 'top:calc(env(safe-area-inset-top,0px) + 196px)');
+  const btn = (par, label, fn) => { const e = el('button', bcss, par, label); e.addEventListener('click', () => { e.blur(); fn(e); }); return e; };
+  const info = el('div', 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 238px);z-index:30;pointer-events:none;color:#fff;font:800 13px system-ui,sans-serif;text-shadow:0 2px 3px #000;white-space:nowrap;text-align:center');
+  const mark = el('div', 'position:fixed;left:0;top:0;z-index:29;pointer-events:none;display:none;font-size:30px;margin:-34px 0 0 -16px;text-shadow:0 2px 4px #000');
+  let job = null, dmgOn = false, dmg = 0, hits = 0, worst = 0, cruise = 0, glow = 0, prev = null, note = '', noteT = 0;
+  const say = t => { note = t; noteT = 2.5; };
+  const bestGet = () => { try { return +localStorage.getItem('mxDelivery') || 0; } catch (_) { return 0; } };
+  const spot = (v, min) => { const an = Math.random() * 6.283, r = min + Math.random() * 60; return [v.x[0] + Math.sin(an) * r, v.x[1], v.x[2] + Math.cos(an) * r]; };
+  const veh = () => MX.Game.state === 'drive' && !MX.Game.foot && !MX.UI.anyOpen() && MX.Game.me && !MX.Game.me.dead ? MX.Game.me.veh : null;
+  const open = el('button', bcss + ';position:fixed;z-index:30;left:84px;bottom:160px;display:none', null, '⭐ More');
+  let shown = false; open.addEventListener('click', () => { open.blur(); shown = !shown; });
+  btn(row, '📦 Delivery', () => { const v = veh(); if (!v) return; job = job ? null : { stage: 0, at: spot(v, 70), t: 0, done: 0 }; say(job ? 'Drive to the parcel' : 'Delivery cancelled'); });
+  btn(row, '💥 Damage: off', e => { dmgOn = !dmgOn; dmg = hits = worst = 0; e.textContent = '💥 Damage: ' + (dmgOn ? 'on' : 'off'); });
+  btn(row, '🔧 Repair', () => { const v = veh(); if (!v) return; if (Math.hypot(...v.v) > 2) return say('Stop first to repair'); dmg = 0; say('Repaired'); });
+  btn(row, '🛣 Cruise', () => { const v = veh(); if (!v) return; const sp = Math.hypot(v.v[0], v.v[2]); cruise = cruise || sp < 3 ? 0 : sp; say(cruise ? 'Cruise at ' + Math.round(sp * 3.6) + ' km/h' : sp < 3 ? 'Start driving first' : 'Cruise off'); });
+  const GLOW = [null, [.1, .9, 1], [1, .2, .8], [.3, 1, .3]];
+  btn(row, '💡 Underglow', () => { glow = (glow + 1) % GLOW.length; say(['Underglow off', 'Cyan glow', 'Pink glow', 'Green glow'][glow]); });
+  window.addEventListener('keydown', e => { if (e.code === 'KeyS' || e.code === 'ArrowDown' || e.code === 'Space') cruise = 0; });
+  let bal = false; const bb = el('button', bcss + ';position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 112px);z-index:30;display:none', null, '⚖ Balance');
+  bb.addEventListener('click', () => { bb.blur(); bal = !bal; });
+  const place = (node, pos) => { const G = MX.Game, q = G.R.project(pos, [0, 0, 0]); node.style.display = q ? 'block' : 'none'; if (q) node.style.transform = 'translate(' + q[0] * G.vw / G.R.w + 'px,' + q[1] * G.vh / G.R.h + 'px)'; return !!q; };
+  const balance = () => {
+    const B = MX.Builder, C = MX.Craft, U = MX.U; let m = 0; const s = [0, 0, 0], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (const q of B.craft.parts) { const d = MX.PART_BY_ID[q.t], n = C.dims(d.size, q.r), w = d.mass || d.m || 1, at = [q.x, q.y, q.z]; m += w; for (let i = 0; i < 3; i++) { s[i] += w * (at[i] + n[i] / 2); lo[i] = Math.min(lo[i], at[i]); hi[i] = Math.max(hi[i], at[i] + n[i]); } }
+    if (!m) return null; const c = s.map(v => v / m), off = i => (c[i] - (lo[i] + hi[i]) / 2) * U;
+    const word = (v, a, b) => Math.abs(v) < .15 ? 'centred' : Math.abs(v).toFixed(1) + ' m ' + (v > 0 ? a : b);
+    return { pos: c.map((v, i) => B.org[i] + v * U), text: 'Weight: front/back ' + word(off(2), 'forward', 'back') + ' · left/right ' + word(off(0), '+X side', '−X side') };
+  };
+  let last = performance.now();
+  const tick = now => {
+    requestAnimationFrame(tick); const dt = Math.min(.1, (now - last) / 1000); last = now; noteT -= dt;
+    const G = MX.Game, v = veh(), build = G.state === 'build' && !MX.UI.anyOpen(), lines = [];
+    open.style.display = v ? 'block' : 'none'; row.style.display = v && shown ? 'flex' : 'none'; bb.style.display = build ? 'block' : 'none'; mark.style.display = 'none';
+    info.style.display = v || (build && bal) ? 'block' : 'none';
+    if (build && bal) { const r = balance(); if (r) { mark.textContent = '⚖'; place(mark, r.pos); lines.push(r.text); } }
+    if (v) {
+      const sp = Math.hypot(v.v[0], v.v[2]);
+      if (prev && prev.v === v && dmgOn) { const hit = Math.hypot(v.v[0] - prev.x, v.v[2] - prev.z); if (hit > 8) { dmg = Math.min(100, dmg + hit * 2.5); hits++; worst = Math.max(worst, hit * 3.6); say('Crash! ' + Math.round(hit * 3.6) + ' km/h impact'); } }
+      if (dmgOn) {
+        const cap = 55 * (1 - dmg / 130); if (dmg > 0 && sp > cap) { const k = 1 - Math.min(1, dt * 2); v.v[0] *= k; v.v[2] *= k; }
+        if (dmg > 30 && MX.FX && Math.random() < dmg / 100) MX.FX.chip([v.x[0], v.x[1] + .8, v.x[2]], [Math.random() - .5, 2 + Math.random() * 2, Math.random() - .5], .2 + dmg / 400, dmg > 75 && Math.random() < .5 ? [1, .45, .05] : [.18, .18, .2], .8, 0);
+        lines.push('Damage ' + Math.round(dmg) + '% · crashes ' + hits + ' · worst ' + Math.round(worst) + ' km/h');
+      }
+      if (cruise) { if (sp < cruise * .5) { cruise = 0; say('Cruise off'); } else if (v.stats.ground > 0 && sp < cruise) { const k = 1 + Math.min(cruise - sp, 6 * dt) / sp; v.v[0] *= k; v.v[2] *= k; } }
+      if (glow && MX.FX) for (let i = 0; i < 2; i++) MX.FX.chip([v.x[0] + Math.random() * 2 - 1, v.x[1] - .5, v.x[2] + Math.random() * 3 - 1.5], [v.v[0], 0, v.v[2]], .09, GLOW[glow], .15, 1);
+      if (job) {
+        job.t += dt; const dist = Math.hypot(job.at[0] - v.x[0], job.at[2] - v.x[2]);
+        if (dist < 9) { if (!job.stage) { job.stage = 1; job.at = spot(v, 90); say('Parcel loaded. Deliver it!'); } else { job.done++; if (job.done > bestGet()) { try { localStorage.setItem('mxDelivery', job.done); } catch (_) {} } say('Delivered in ' + job.t.toFixed(0) + ' s'); job.stage = 0; job.t = 0; job.at = spot(v, 70); } }
+        mark.textContent = job.stage ? '🏁' : '📦'; const seen = place(mark, job.at);
+        const [x, y, zz, w] = v.q, fx = 2 * (x * zz + w * y), fz = 1 - 2 * (x * x + y * y), turn = fz * (job.at[0] - v.x[0]) - fx * (job.at[2] - v.x[2]);
+        lines.push((job.stage ? 'Drop off ' : 'Pick up ') + Math.round(dist) + ' m' + (seen ? '' : turn > 0 ? ' ◀ turn left' : ' turn right ▶') + ' · delivered ' + job.done + ' (best ' + bestGet() + ')');
+      }
+      prev = { v, x: v.v[0], z: v.v[2] };
+    } else { prev = null; cruise = 0; if (G.state !== 'drive') job = null; }
+    if (noteT > 0) lines.unshift(note);
+    info.style.whiteSpace = 'pre'; info.textContent = lines.join('\n');
+  };
+  requestAnimationFrame(tick);
+})();
+</script>
+<script>
+/* extra: rewind, sky rings, fireworks, save spot, trophies */
+(() => {
+  const MX = window.MX; if (!MX) return;
+  const el = (tag, css, par, text) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; (par || document.body).appendChild(e); return e; };
+  const css = 'height:34px;padding:0 10px;border-radius:10px;border:1px solid #7dffb2;background:rgba(5,45,30,.85);color:#fff;font:700 12px system-ui,sans-serif;touch-action:none;user-select:none';
+  const col = el('div', 'position:fixed;left:122px;top:96px;z-index:30;display:none;flex-direction:column;gap:5px');
+  const btn = (label, fn, par) => { const b = el('button', css, par || col, label); b.addEventListener('click', () => { b.blur(); if (fn) fn(b); }); b.addEventListener('contextmenu', e => e.preventDefault()); return b; };
+  const open = btn('🧰 Extra', () => { shown = !shown; }, document.body); open.style.cssText += ';position:fixed;left:154px;bottom:160px;z-index:30;display:none';
+  const info = el('div', 'position:fixed;left:0;right:0;bottom:140px;z-index:29;pointer-events:none;text-align:center;color:#8dffc0;font:800 15px system-ui,sans-serif;text-shadow:0 2px 3px #000');
+  const card = el('div', 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:32;display:none;white-space:pre;padding:14px 18px;border-radius:14px;background:rgba(8,16,36,.94);color:#fff;font:600 14px/1.8 system-ui,sans-serif');
+  const mk = () => el('div', 'position:fixed;left:0;top:0;pointer-events:none;z-index:5;display:none');
+  const ringEl = mk(), flagEl = mk();
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } }, save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
+  let shown = false, back = false, hist = [], clock = 0, course = null, flag = null, air = 0, dist = 0, note = '', noteT = 0, last = performance.now();
+  const got = load('mxTrophies', {}), say = t => { note = t; noteT = 2.5; };
+  const TROPHIES = [['fast', 'Speedster: reach 100 km/h'], ['faster', 'Rocket: reach 200 km/h'], ['air', 'Big air: 3 seconds off the ground'], ['far', 'Explorer: 2 km in one drive'], ['rings', 'Ring master: finish Sky rings']];
+  const win = k => { if (got[k]) return; got[k] = 1; save('mxTrophies', got); say('🏆 ' + TROPHIES.find(t => t[0] === k)[1]); };
+  const veh = () => MX.Game.state === 'drive' && !MX.Game.foot && !MX.UI.anyOpen() && MX.Game.me && !MX.Game.me.dead ? MX.Game.me.veh : null;
+  const snap = v => ({ x: Array.from(v.x), q: Array.from(v.q), v: Array.from(v.v), w: Array.from(v.w) });
+  const put = (v, h) => { for (const k of ['x', 'q', 'v', 'w']) for (let i = 0; i < h[k].length; i++) v[k][i] = h[k][i]; };
+  const rw = btn('⏪ Hold: rewind');
+  rw.addEventListener('pointerdown', e => { e.preventDefault(); back = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, () => { back = false; });
+  window.addEventListener('keydown', e => { if (e.code === 'KeyZ' && !e.ctrlKey && !/INPUT|TEXTAREA/.test(e.target.tagName)) back = true; });
+  window.addEventListener('keyup', e => { if (e.code === 'KeyZ') back = false; });
+  btn('⭕ Sky rings', () => {
+    const v = veh(); if (!v) return; if (course) { course = null; return; }
+    const [x, y, z, w] = v.q, h = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), flies = /plane|jet|heli|rocket/.test(MX.Game.me.type || '');
+    course = { i: 0, t: 0, flies, pts: Array.from({ length: 8 }, (_, i) => { const d = 45 * (i + 1), a = h + Math.sin(i * .9) * .25; return [v.x[0] + Math.sin(a) * d, v.x[1] + (flies ? 8 + i * 3 : 1), v.x[2] + Math.cos(a) * d]; }) };
+    say(flies ? 'Fly through 8 rings!' : 'Drive through 8 rings!');
+  });
+  btn('🎆 Fireworks', () => {
+    const v = veh(); if (!v || !MX.FX) return; const at = Array.from(v.x);
+    for (let n = 0; n < 5; n++) setTimeout(() => { const c = [[1, .2, .3], [.2, .8, 1], [1, .85, .2], [.5, 1, .4], [.9, .4, 1]][n], p = [at[0] + Math.random() * 30 - 15, at[1] + 14 + Math.random() * 10, at[2] + Math.random() * 30 - 15]; for (let i = 0; i < 60; i++) { const a = Math.random() * 6.283, u = Math.random() * 2 - 1, r = Math.sqrt(1 - u * u) * 11; MX.FX.chip(p.slice(), [Math.cos(a) * r, u * 11 + 3, Math.sin(a) * r], .22, c, 1.4, 1); } }, n * 350);
+  });
+  btn('🚩 Save spot', () => { const v = veh(); if (!v) return; flag = snap(v); say('Spot saved'); });
+  btn('↩ Go to spot', () => { const v = veh(); if (!v) return; if (!flag) return say('Save a spot first'); put(v, flag); v.v[0] = v.v[1] = v.v[2] = 0; for (let i = 0; i < 3; i++) v.w[i] = 0; hist = []; });
+  btn('🏆 Trophies', () => { card.textContent = 'TROPHIES (tap to close)\n' + TROPHIES.map(t => (got[t[0]] ? '✅ ' : '⬜ ') + t[1]).join('\n'); card.style.display = 'block'; });
+  card.addEventListener('click', () => { card.style.display = 'none'; });
+  const place = (e, pos) => { const G = MX.Game, q = G.R.project(pos, [0, 0, 0]); e.style.display = q ? 'block' : 'none'; if (q) e.style.transform = 'translate(' + q[0] * G.vw / G.R.w + 'px,' + q[1] * G.vh / G.R.h + 'px) translate(-50%,-50%)'; };
+  const tick = now => {
+    requestAnimationFrame(tick); const dt = Math.min(.1, (now - last) / 1000); last = now; noteT -= dt;
+    const v = veh(); open.style.display = v ? 'block' : 'none'; col.style.display = v && shown ? 'flex' : 'none'; ringEl.style.display = flagEl.style.display = 'none';
+    if (!v) { back = false; info.textContent = ''; card.style.display = 'none'; if (MX.Game.state !== 'drive') { hist = []; course = null; flag = null; dist = 0; } return; }
+    const lines = [], sp = Math.hypot(...v.v);
+    if (back && hist.length) { put(v, hist.length > 1 ? hist.pop() : hist[0]); lines.push('⏪ REWINDING'); }
+    else if ((clock += dt) > .1) { clock = 0; hist.push(snap(v)); if (hist.length > 100) hist.shift(); }
+    if (sp * 3.6 >= 100) win('fast'); if (sp * 3.6 >= 200) win('faster');
+    air = v.stats.ground > 0 || v.stats.water ? 0 : air + dt; if (air >= 3) win('air');
+    if ((dist += sp * dt) >= 2000) win('far');
+    if (flag) { flagEl.textContent = '🚩'; place(flagEl, flag.x); }
+    if (course) {
+      course.t += dt; const p = course.pts[course.i], d = Math.hypot(p[0] - v.x[0], course.flies ? p[1] - v.x[1] : 0, p[2] - v.x[2]);
+      if (d < (course.flies ? 14 : 9)) course.i++;
+      if (course.i >= 8) { const best = load('mxRingBest', 0); if (!best || course.t < best) save('mxRingBest', course.t); say('Course done in ' + course.t.toFixed(1) + ' s' + (!best || course.t < best ? ' · new best!' : '')); win('rings'); course = null; }
+      else { const size = Math.max(22, Math.min(150, 1800 / Math.max(d, 1))); ringEl.style.width = ringEl.style.height = size + 'px'; ringEl.style.borderRadius = '50%'; ringEl.style.border = Math.max(3, size / 12) + 'px solid #ffd23f'; place(ringEl, course.pts[course.i]); lines.push('Ring ' + (course.i + 1) + '/8 · ' + Math.round(d) + ' m · ' + course.t.toFixed(0) + ' s'); }
+    }
+    if (noteT > 0) lines.unshift(note);
+    info.textContent = lines.join(' · ');
+  };
+  requestAnimationFrame(tick);
+  window.MXExtra = { get course() { return course; } };
+})();
+</script>
+<script>
+/* areas, custom controls, AI builder */
+(() => {
+  const MX = window.MX; if (!MX) return;
+  const el = (tag, css, par, text) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; (par || document.body).appendChild(e); return e; };
+  const css = 'height:34px;padding:0 10px;border-radius:10px;border:1px solid #9fd0ff;background:rgba(12,28,56,.92);color:#fff;font:700 12px system-ui,sans-serif;touch-action:none;user-select:none';
+  const btn = (par, label, fn) => { const b = el('button', css, par, label); b.addEventListener('click', () => { b.blur(); if (fn) fn(b); }); return b; };
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } }, save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
+  const ACT = [['Gas', 'KeyW'], ['Brake', 'KeyS'], ['Left', 'KeyA'], ['Right', 'KeyD'], ['Pitch up', 'ArrowUp'], ['Pitch down', 'ArrowDown'], ['Up', 'Space'], ['Boost', 'ShiftLeft'], ['Part 1', 'Digit1'], ['Part 2', 'Digit2'], ['Part 3', 'Digit3'], ['Part 4', 'Digit4']];
+  const binds = load('mxBinds', {}), custom = load('mxPads', []); let waiting = null;
+  const send = (type, code) => document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), bubbles: true }));
+  for (const type of ['keydown', 'keyup']) window.addEventListener(type, e => {
+    if (!e.isTrusted || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (waiting && type === 'keydown') { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape') { binds[waiting[0]] = e.code; save('mxBinds', binds); } waiting[1](); waiting = null; return; }
+    const to = ACT.find(a => binds[a[0]] === e.code), moved = ACT.find(a => a[1] === e.code && binds[a[0]] && binds[a[0]] !== e.code);
+    if (to && to[1] !== e.code) { e.preventDefault(); e.stopImmediatePropagation(); send(type, to[1]); } else if (!to && moved) e.stopImmediatePropagation();
+  }, true);
+  /* drive menu */
+  const open = btn(null, '⚙ Controls', () => { shown = !shown; }); open.style.cssText += ';position:fixed;left:240px;bottom:160px;z-index:30;display:none';
+  const panel = el('div', 'position:fixed;left:50%;top:8%;transform:translateX(-50%);z-index:33;display:none;width:min(440px,92vw);max-height:80vh;overflow:auto;padding:10px;border-radius:14px;background:rgba(5,12,30,.96);color:#fff;font:700 12px system-ui,sans-serif');
+  const grid = title => { el('div', 'margin:8px 0 4px', panel, title); return el('div', 'display:flex;flex-wrap:wrap;gap:5px', panel); };
+  let shown = false;
+  btn(panel, '✖ Close', () => { shown = false; });
+  const maps = grid('CHOOSE AREA');
+  const keys = grid('PC KEYS (tap one, then press the new key)');
+  for (const [name, def] of ACT) { const label = () => name + ': ' + (binds[name] || def).replace(/^Key|^Digit/, ''); btn(keys, label(), b => { b.textContent = name + ': press a key'; waiting = [name, () => { b.textContent = label(); }]; }); }
+  const adds = grid('ADD A SCREEN BUTTON (drag ✥ to move it)');
+  const pads = el('div', '');
+  const drawPads = () => { pads.textContent = ''; custom.forEach((c, i) => {
+    const box = el('div', 'position:fixed;z-index:31;display:flex;gap:2px;left:' + c.x + 'px;top:' + c.y + 'px', pads), code = ACT.find(a => a[0] === c.a)[1];
+    const hold = btn(box, c.a); hold.style.height = '52px';
+    hold.addEventListener('pointerdown', e => { e.preventDefault(); hold.setPointerCapture(e.pointerId); send('keydown', code); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) hold.addEventListener(t, () => send('keyup', code));
+    const mv = btn(box, '✥'); mv.addEventListener('pointerdown', e => { e.preventDefault(); mv.setPointerCapture(e.pointerId); });
+    mv.addEventListener('pointermove', e => { if (!mv.hasPointerCapture(e.pointerId)) return; c.x = Math.max(0, Math.min(innerWidth - 90, e.clientX - box.offsetWidth + 16)); c.y = Math.max(0, Math.min(innerHeight - 56, e.clientY - 26)); box.style.left = c.x + 'px'; box.style.top = c.y + 'px'; save('mxPads', custom); });
+    btn(box, '✕', () => { custom.splice(i, 1); save('mxPads', custom); drawPads(); }).style.height = '24px';
+  }); };
+  for (const [name] of ACT) btn(adds, '+ ' + name, () => { custom.push({ a: name, x: 130 + custom.length % 4 * 110, y: innerHeight * .6 }); save('mxPads', custom); drawPads(); shown = false; });
+  drawPads();
+  let listed = false;
+  const listMaps = () => { if (listed || !MX.Game.W) return; listed = true; for (const k in MX.Game.W.spawns) btn(maps, MX.Game.W.spawns[k].name, () => { const G = MX.Game; if (!G.me) return; G.me.spawn = G.W.spawns[k]; G.respawn(); shown = false; }); };
+  /* AI builder */
+  const ai = btn(null, '🤖 AI build', async () => {
+    let key = load('mxKey', '');
+    const box = el('div', 'position:fixed;left:50%;top:10%;transform:translateX(-50%);z-index:40;width:min(420px,90vw);padding:12px;border-radius:14px;background:rgba(5,12,30,.97);color:#fff;font:700 13px system-ui,sans-serif;display:flex;flex-direction:column;gap:8px');
+    const inp = (hint, type) => { const i = el('input', 'height:36px;border-radius:8px;border:1px solid #9fd0ff;padding:0 8px', box); i.placeholder = hint; i.type = type; return i; };
+    const k = key ? null : inp('Paste your Gemini API key (stays on this device)', 'password'), want = inp('What should I build? e.g. a fast red truck', 'text'), out = el('div', 'min-height:16px', box);
+    btn(box, 'Build it (replaces current, undo works)', async b => {
+      if (k && k.value.trim()) { key = k.value.trim(); save('mxKey', key); } if (!key || !want.value.trim()) { out.textContent = 'Enter a key and a request'; return; }
+      b.disabled = true; out.textContent = 'Building…';
+      const list = MX.PARTS.map(d => d.id + ' ' + d.size.join('x')).join(';');
+      const prompt = 'You design vehicles on a block grid. x=sideways, y=up, z=forward, integers. Parts as "id WxHxD": ' + list + '. Every part must touch another, no overlaps, include a seat and what it needs to move. At most 120 parts. Reply only JSON {"parts":[{"t":id,"x":0,"y":0,"z":0,"r":0}]}. Request: ' + want.value;
+      let made = null, err = '';
+      for (const model of ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']) {
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
+        try { const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }) });
+          if (!res.ok) throw new Error('error ' + res.status);
+          const j = await res.json(); made = JSON.parse(j.candidates[0].content.parts.map(q => q.text || '').join('')).parts; if (!Array.isArray(made)) throw new Error('bad reply');
+        } catch (e) { err = e.message; made = null; } finally { clearTimeout(timer); }
+        if (made) break;
+      }
+      b.disabled = false;
+      const B = MX.Builder, C = MX.Craft, good = (made || []).filter(q => q && MX.PART_BY_ID[q.t] && [q.x, q.y, q.z].every(Number.isInteger));
+      if (!good.length) { out.textContent = 'Could not build (' + (err || 'no usable parts') + ')'; if (/40[013]/.test(err)) save('mxKey', ''); return; }
+      B.craft.parts.length = 0; B.grid = new C.Grid(B.craft); let n = 0;
+      for (const q of good) { const pl = { t: q.t, x: q.x, y: q.y, z: q.z, r: q.r | 0, f: 0, c: 0 }; if (pl.r >= 0 && pl.r < 24 && B.grid.canPlace(pl)) { B.grid.add(pl); n++; } }
+      B.selPart = -1; B.commit(); B.frame(true); out.textContent = 'Built ' + n + ' parts';
+    });
+    btn(box, '✖ Close', () => box.remove());
+  });
+  ai.style.cssText += ';position:fixed;left:50%;transform:translateX(-50%);bottom:152px;z-index:30;display:none';
+  (function tick() {
+    requestAnimationFrame(tick); const G = MX.Game, free = !MX.UI.anyOpen(), drive = G.state === 'drive' && free;
+    open.style.display = drive ? 'block' : 'none'; panel.style.display = drive && shown ? 'block' : 'none'; pads.style.display = drive ? 'block' : 'none'; if (drive) listMaps();
+    ai.style.display = G.state === 'build' && free ? 'block' : 'none';
+  })();
+  document.body.appendChild(pads);
+})();
+</script>
 </body></html>
-<!-- size filler, does nothing: ======================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================================= -->
